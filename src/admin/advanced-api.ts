@@ -12,7 +12,7 @@ export interface GrantInput {
   action: Permission;
 }
 export interface Grant extends GrantInput { id: number }
-export interface Group { id: number; name: string; member_ids: number[] }
+export interface Group { id: number; name: string; member_ids: number[]; revision: number }
 export interface Access { full: boolean; grants: Grant[] }
 export interface Step { percentage: number; wait_seconds: number }
 export interface Policy { id: number; name: string; steps: Step[] }
@@ -52,16 +52,19 @@ export function advancedError(error: unknown, fallback: string): string {
  * @param method HTTP-метод.
  * @param path Путь относительно административного API.
  * @param body Данные для записи, если нужны.
+ * @param signal Сигнал отмены запроса.
  * @returns Содержимое ответа.
  */
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return await onlineConfRequest(method, path, body) as T;
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return await onlineConfRequest(method, path, body, signal) as T;
 }
 
 export const getAccess = (): Promise<Access> => request('GET', '/access');
 export const getGroups = (): Promise<Group[]> => request('GET', '/groups');
-export const saveGroup = (data: Omit<Group, 'id'>, id?: number): Promise<Group> => id === undefined
-  ? request('POST', '/groups', data) : request('PUT', `/groups/${id}`, data);
+export const saveGroup = (data: Omit<Group, 'id' | 'revision'>, previous?: Pick<Group, 'id' | 'revision'>): Promise<Group> =>
+  previous === undefined
+    ? request('POST', '/groups', data)
+    : request('PUT', `/groups/${previous.id}`, { ...data, revision: previous.revision });
 export const deleteGroup = (id: number): Promise<void> => request('DELETE', `/groups/${id}`);
 export const getGrants = (): Promise<Grant[]> => request('GET', '/grants');
 export const grantPermission = (data: GrantInput): Promise<Grant> => request('POST', '/grants', data);
@@ -71,7 +74,8 @@ export const getPolicies = (): Promise<Policy[]> => request('GET', '/rollout-pol
 export const savePolicy = (data: Omit<Policy, 'id'>, id?: number): Promise<Policy> => id === undefined
   ? request('POST', '/rollout-policies', data) : request('PUT', `/rollout-policies/${id}`, data);
 export const deletePolicy = (id: number): Promise<void> => request('DELETE', `/rollout-policies/${id}`);
-export const getRollout = (id: number): Promise<Rollout | null> => request('GET', `/flags/${id}/rollout`);
+export const getRollout = (id: number, signal?: AbortSignal): Promise<Rollout | null> =>
+  request('GET', `/flags/${id}/rollout`, undefined, signal);
 export const startRollout = (id: number, policyId: number): Promise<Rollout> => request('POST', `/flags/${id}/rollout`, {
   policy_id: policyId,
 });

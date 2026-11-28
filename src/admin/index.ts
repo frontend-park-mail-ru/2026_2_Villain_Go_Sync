@@ -272,6 +272,12 @@ function editKey(key?: OnlineConfKey): void {
   openEditor({
     key, scope: scope.value, kind: kind === 'flag' ? 'flag' : 'config',
     scopes: { config: creatableScopes('config'), flag: creatableScopes('flag') },
+    canSetOverridesInScope: (name) => {
+      const scopeId = loadedCatalog?.scopes.find((entry) => entry.name === name)?.id;
+      if (scopeId === undefined) { return false; }
+      const flag = { scopeId, kind: 'flag' } as const;
+      return allows('read', flag) && allows('update', flag);
+    },
   });
 }
 
@@ -320,7 +326,11 @@ function showSavedKey(key: OnlineConfKey): void {
   renderCatalog();
 
   const index = visibleKeys.findIndex((entry) => sameKey(entry, key));
-  saveFeedback.textContent = index < 0 ? 'Ключ сохранён. Он скрыт текущими фильтрами.' : 'Ключ сохранён.';
+  if (!allows('read', key)) {
+    saveFeedback.textContent = 'Ключ сохранён. Для просмотра требуется отдельное право.';
+  } else {
+    saveFeedback.textContent = index < 0 ? 'Ключ сохранён. Он скрыт текущими фильтрами.' : 'Ключ сохранён.';
+  }
   const keyButton = rows.querySelector<HTMLButtonElement>(`[data-key-index="${index}"]`);
   if (keyButton) { keyButton.focus(); } else { createButton.focus({ preventScroll: true }); }
 }

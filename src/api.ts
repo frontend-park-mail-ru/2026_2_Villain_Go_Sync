@@ -367,10 +367,11 @@ export function isFeatureDisabledError(error: unknown): boolean {
  * @param method HTTP-метод.
  * @param path Путь после /api/onlineconf/admin.
  * @param body Тело запроса для записи.
+ * @param signal Сигнал отмены запроса.
  * @returns Поле data ответа.
  */
-export function onlineConfRequest(method: string, path: string, body?: unknown): Promise<unknown> {
-  return request(method, `/onlineconf/admin${path}`, { body, normalizeText: false, baseURL: '/api' });
+export function onlineConfRequest(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
+  return request(method, `/onlineconf/admin${path}`, { body, signal, normalizeText: false, baseURL: '/api' });
 }
 
 /**

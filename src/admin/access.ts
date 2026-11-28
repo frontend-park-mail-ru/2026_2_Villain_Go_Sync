@@ -174,7 +174,8 @@ groupForm.addEventListener('submit', (event) => {
     return;
   }
   void perform(async () => {
-    const saved = await saveGroup({ name: name.value.trim(), member_ids: [...new Set(memberIds)] }, Number(groupSelect.value) || undefined);
+    const previous = groups.find((entry) => entry.id === Number(groupSelect.value));
+    const saved = await saveGroup({ name: name.value.trim(), member_ids: [...new Set(memberIds)] }, previous);
     groups = [...groups.filter((entry) => entry.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name));
     render();
     groupSelect.value = String(saved.id);

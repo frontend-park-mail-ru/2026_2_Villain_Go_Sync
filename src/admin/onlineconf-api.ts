@@ -298,10 +298,11 @@ export async function deleteOnlineConfKey(key: OnlineConfKey): Promise<void> {
 /**
  * Читает актуальный процент флага.
  * @param id Идентификатор флага.
+ * @param signal Сигнал отмены запроса.
  * @returns Действующее состояние флага.
  */
-export async function getOnlineConfFlag(id: number): Promise<OnlineConfFlag> {
-  const flag = readKey(await onlineConfRequest('GET', `/flags/${resourceId(id)}`));
+export async function getOnlineConfFlag(id: number, signal?: AbortSignal): Promise<OnlineConfFlag> {
+  const flag = readKey(await onlineConfRequest('GET', `/flags/${resourceId(id)}`, undefined, signal));
   if (flag.kind !== 'flag') { throw new TypeError('Ожидался feature flag'); }
   return flag;
 }

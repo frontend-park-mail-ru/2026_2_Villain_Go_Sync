@@ -26,11 +26,32 @@ interface PanelState {
   rollout: Rollout | null;
   timer?: number;
   busy: boolean;
-  reading: boolean;
+  read?: AbortController;
+  readError?: string;
+  commandError?: string;
   loaded: boolean;
 }
 
 let current: PanelState | undefined;
+
+/**
+ * Отменяет чтение, относящееся к старому состоянию карточки.
+ * @param state Состояние карточки.
+ */
+function cancelRead(state: PanelState): void {
+  state.read?.abort();
+  state.read = undefined;
+}
+
+/**
+ * Показывает ошибку команды или текущего опроса.
+ * @param state Состояние открытой карточки.
+ */
+function renderError(state: PanelState): void {
+  const message = state.commandError ?? state.readError;
+  errorMessage.hidden = message === undefined;
+  errorMessage.textContent = message ?? '';
+}
 
 /**
  * Показывает статус и переходы, которыми может управлять пользователь.
@@ -38,6 +59,7 @@ let current: PanelState | undefined;
  */
 function render(state: PanelState): void {
   const { rollout, actions, flag } = state;
+  renderError(state);
   const running = rollout?.status === 'running';
   starter.hidden = running || !actions.canUpdate || !flag.enabled || flag.rollout >= 100;
   launch.disabled = state.busy || !state.loaded || !policy.value;
@@ -70,22 +92,25 @@ function render(state: PanelState): void {
  * @param state Состояние открытой карточки.
  */
 async function refresh(state: PanelState): Promise<void> {
-  if (state.reading || state.busy) { return; }
-  state.reading = true;
+  if (state.read || state.busy || current !== state) { return; }
+  const read = new AbortController();
+  state.read = read;
+  const signal = AbortSignal.any([read.signal, AbortSignal.timeout(10_000)]);
   try {
-    const [flag, rollout] = await Promise.all([getOnlineConfFlag(state.id), getRollout(state.id)]);
-    if (current !== state || state.busy) { return; }
+    const [flag, rollout] = await Promise.all([getOnlineConfFlag(state.id, signal), getRollout(state.id, signal)]);
+    if (current !== state || state.read !== read) { return; }
     state.flag = flag;
     state.rollout = rollout;
     state.loaded = true;
+    state.readError = undefined;
     state.actions.onFlag(flag);
     render(state);
   } catch (error) {
-    if (current !== state) { return; }
-    errorMessage.hidden = false;
-    errorMessage.textContent = advancedError(error, 'Не удалось обновить состояние раскатки.');
+    if (current !== state || state.read !== read) { return; }
+    state.readError = advancedError(error, 'Не удалось обновить состояние раскатки.');
+    renderError(state);
   } finally {
-    state.reading = false;
+    if (state.read === read) { cancelRead(state); }
   }
 }
 
@@ -95,13 +120,16 @@ async function refresh(state: PanelState): Promise<void> {
  * @param actions Права и обработчик обновления флага.
  */
 export function prepareRollout(flag?: OnlineConfFlag, actions?: Actions): void {
-  if (current?.timer !== undefined) { window.clearInterval(current.timer); }
+  if (current) {
+    window.clearInterval(current.timer);
+    cancelRead(current);
+  }
   current = undefined;
   panel.hidden = flag?.id === undefined || actions === undefined;
   if (flag?.id === undefined || actions === undefined) { return; }
 
   const state: PanelState = {
-    id: flag.id, flag, actions, rollout: null, loaded: false, busy: false, reading: false,
+    id: flag.id, flag, actions, rollout: null, loaded: false, busy: false,
   };
   current = state;
   status.textContent = 'Загружаем этапы…';
@@ -118,8 +146,8 @@ export function prepareRollout(flag?: OnlineConfFlag, actions?: Actions): void {
       if (state.loaded) { render(state); }
     }).catch((error: unknown) => {
       if (current !== state) { return; }
-      errorMessage.hidden = false;
-      errorMessage.textContent = advancedError(error, 'Не удалось загрузить регламенты.');
+      state.commandError = advancedError(error, 'Не удалось загрузить регламенты.');
+      renderError(state);
     });
   }
 }
@@ -132,14 +160,15 @@ export function prepareRollout(flag?: OnlineConfFlag, actions?: Actions): void {
 async function change(state: PanelState, operation: () => Promise<Rollout>): Promise<void> {
   if (state.busy) { return; }
   state.busy = true;
-  errorMessage.hidden = true;
+  cancelRead(state);
+  state.commandError = undefined;
+  state.readError = undefined;
   render(state);
   try {
     state.rollout = await operation();
   } catch (error) {
     if (current !== state) { return; }
-    errorMessage.textContent = advancedError(error, 'Не удалось изменить раскатку.');
-    errorMessage.hidden = false;
+    state.commandError = advancedError(error, 'Не удалось изменить раскатку.');
   } finally {
     state.busy = false;
     if (current === state) {

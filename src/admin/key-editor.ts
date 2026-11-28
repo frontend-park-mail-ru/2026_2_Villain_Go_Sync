@@ -7,6 +7,7 @@ interface EditorOptions {
   scope: string;
   kind: OnlineConfKey['kind'];
   scopes: Record<OnlineConfKey['kind'], string[]>;
+  canSetOverridesInScope: (scope: string) => boolean;
 }
 
 const dialog = document.querySelector<HTMLDialogElement>('#key-editor')!;
@@ -14,6 +15,7 @@ const form = document.querySelector<HTMLFormElement>('#key-form')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#editor-fields')!;
 const configFields = document.querySelector<HTMLFieldSetElement>('#editor-config')!;
 const flagFields = document.querySelector<HTMLFieldSetElement>('#editor-flag')!;
+const overrideFields = document.querySelector<HTMLFieldSetElement>('#editor-overrides')!;
 const nameField = document.querySelector<HTMLInputElement>('#editor-name')!;
 const scopeField = document.querySelector<HTMLInputElement>('#editor-scope')!;
 const kindField = document.querySelector<HTMLSelectElement>('#editor-kind')!;
@@ -69,8 +71,8 @@ function readKey(original?: OnlineConfKey): OnlineConfKey {
   const fields = { name, scope, description: descriptionField.value.trim() };
   if (kindField.value === 'flag') {
     const flag = original?.kind === 'flag' ? original : undefined;
-    const included = readUsers(includedField.value, flag?.included_users);
-    const excluded = readUsers(excludedField.value, flag?.excluded_users);
+    const included = overrideFields.disabled ? flag?.included_users ?? [] : readUsers(includedField.value, flag?.included_users);
+    const excluded = overrideFields.disabled ? flag?.excluded_users ?? [] : readUsers(excludedField.value, flag?.excluded_users);
     const includedIds = new Set(included.map(String));
     if (excluded.some((id) => includedIds.has(String(id)))) {
       throw new Error('Уберите совпадающие ID из списков включения и исключения.');
@@ -108,7 +110,15 @@ export function bindKeyEditor(
 ): (options: EditorOptions) => void {
   let original: OnlineConfKey | undefined;
   let allowedScopes: EditorOptions['scopes'] = { config: [], flag: [] };
+  let canSetOverridesInScope: EditorOptions['canSetOverridesInScope'] = () => false;
   let pending: string[] = [];
+
+  /** Показывает исключения, если их можно прочитать и сохранить. */
+  function updateOverrideFields(): void {
+    const allowed = kindField.value === 'flag'
+      && (original?.kind === 'flag' || canSetOverridesInScope(scopeField.value.trim()));
+    overrideFields.hidden = overrideFields.disabled = !allowed;
+  }
 
   /** Показывает области с правом создания для выбранного типа ресурса. */
   function updateAllowedScopes(): void {
@@ -116,6 +126,7 @@ export function bindKeyEditor(
     document.querySelector('#editor-scopes')!.replaceChildren(...available.map((name) => new Option(name)));
     if (!original && !available.includes(scopeField.value)) { scopeField.value = available[0] ?? ''; }
     updateTypeFields();
+    updateOverrideFields();
   }
 
   /** Проверяет форму и сохраняет ключ, пока поле ввода заблокировано. */
@@ -177,6 +188,7 @@ export function bindKeyEditor(
   }
 
   kindField.addEventListener('change', updateAllowedScopes);
+  scopeField.addEventListener('input', updateOverrideFields);
   form.addEventListener('input', () => { errorText.hidden = true; });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -187,10 +199,11 @@ export function bindKeyEditor(
     if (saveButton.disabled) { event.preventDefault(); }
   });
 
-  return ({ key, scope, kind, scopes }) => {
+  return ({ key, scope, kind, scopes, canSetOverridesInScope: canSetOverrides }) => {
     original = key;
     pending = [];
     allowedScopes = scopes;
+    canSetOverridesInScope = canSetOverrides;
     const edit = key !== undefined;
     form.reset();
     errorText.hidden = true;

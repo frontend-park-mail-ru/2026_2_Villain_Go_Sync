@@ -389,17 +389,19 @@
               <input id="editor-rollout" name="rollout" type="number" min="0" max="100" step="1" required />
               <span class="field-hint">Повышение доступно через этапы раскатки в карточке флага.</span>
             </label>
-            <div class="editor-grid">
-              <label class="editor-field">
-                <span>Принудительно включить</span>
-                <textarea id="editor-included" name="included" rows="3" placeholder="42, 108" aria-describedby="users-hint"></textarea>
-              </label>
-              <label class="editor-field">
-                <span>Принудительно исключить</span>
-                <textarea id="editor-excluded" name="excluded" rows="3" placeholder="87, 121" aria-describedby="users-hint"></textarea>
-              </label>
-            </div>
-            <p class="field-hint" id="users-hint">ID пользователей через запятую или с новой строки.</p>
+            <fieldset class="editor-fields" id="editor-overrides" hidden disabled>
+              <div class="editor-grid">
+                <label class="editor-field">
+                  <span>Принудительно включить</span>
+                  <textarea id="editor-included" name="included" rows="3" placeholder="42, 108" aria-describedby="users-hint"></textarea>
+                </label>
+                <label class="editor-field">
+                  <span>Принудительно исключить</span>
+                  <textarea id="editor-excluded" name="excluded" rows="3" placeholder="87, 121" aria-describedby="users-hint"></textarea>
+                </label>
+              </div>
+              <p class="field-hint" id="users-hint">ID пользователей через запятую или с новой строки.</p>
+            </fieldset>
           </fieldset>
         </fieldset>
         <p class="form-error" id="editor-error" role="alert" hidden></p>
