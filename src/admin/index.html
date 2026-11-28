@@ -42,6 +42,8 @@
             <div class="page-actions">
               <button class="secondary-button" type="button" id="open-scopes" hidden>Области</button>
               <button class="secondary-button" type="button" id="open-admins" hidden>Администраторы</button>
+              <button class="secondary-button" type="button" id="open-access" hidden>Группы и права</button>
+              <button class="secondary-button" type="button" id="open-policies" hidden>Регламенты раскатки</button>
               <button class="secondary-button" type="button" id="open-history" hidden>История изменений</button>
               <button class="primary-button create-key" type="button" id="create-key" hidden>
                 <span aria-hidden="true">+</span> Создать ключ
@@ -116,6 +118,23 @@
       <p class="dialog-description" id="dialog-description"></p>
       <h3 id="dialog-value-label"></h3>
       <pre id="dialog-value"></pre>
+      <section class="advanced-section" id="flag-rollout" aria-labelledby="flag-rollout-title" hidden>
+        <h3 id="flag-rollout-title">Этапы раскатки</h3>
+        <p id="flag-rollout-status" role="status"></p>
+        <ol id="flag-rollout-steps"></ol>
+        <div class="advanced-actions" id="flag-rollout-start" hidden>
+          <label class="editor-field">
+            <span>Регламент</span>
+            <select id="flag-rollout-policy"></select>
+          </label>
+          <button class="secondary-button" type="button" id="flag-rollout-launch">Запустить</button>
+        </div>
+        <div class="advanced-actions">
+          <button class="primary-button" type="button" id="flag-rollout-approve" hidden>Подтвердить этап</button>
+          <button class="secondary-button" type="button" id="flag-rollout-cancel" hidden>Остановить раскатку</button>
+        </div>
+        <p class="form-error" id="flag-rollout-error" role="alert" hidden></p>
+      </section>
       <p class="dialog-description" id="override-status" role="status" hidden></p>
       <dl class="dialog-overrides" id="dialog-overrides">
         <div>
@@ -143,6 +162,126 @@
         <button class="secondary-button danger-button" type="button" id="delete-key" hidden>Удалить</button>
         <button class="primary-button" type="button" id="edit-key">Редактировать</button>
       </div>
+    </dialog>
+
+    <dialog class="key-dialog management-dialog advanced-dialog" id="policy-dialog" aria-labelledby="policy-title">
+      <div class="dialog-heading">
+        <h2 id="policy-title">Регламенты раскатки</h2>
+        <form method="dialog">
+          <button class="secondary-button dialog-close" type="submit" aria-label="Закрыть">×</button>
+        </form>
+      </div>
+      <form id="policy-form">
+        <fieldset class="editor-fields" id="policy-fields">
+          <label class="editor-field">
+            <span>Регламент</span>
+            <select id="policy-select"></select>
+          </label>
+          <label class="editor-field">
+            <span>Название</span>
+            <input id="policy-name" type="text" maxlength="100" required />
+          </label>
+          <p class="field-hint">Минимум два этапа. Процент возрастает до 100%. Задержка отсчитывается от старта или предыдущего этапа.</p>
+          <div class="editor-fields" id="policy-steps"></div>
+          <button class="secondary-button" id="policy-add-step" type="button">Добавить этап</button>
+        </fieldset>
+        <p id="policy-status" role="status"></p>
+        <div class="dialog-actions">
+          <button class="secondary-button danger-button" id="policy-delete" type="button" hidden>Удалить регламент</button>
+          <button class="primary-button" type="submit">Сохранить регламент</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="key-dialog management-dialog advanced-dialog" id="access-dialog" aria-labelledby="access-title">
+      <div class="dialog-heading">
+        <h2 id="access-title">Группы и права</h2>
+        <form method="dialog">
+          <button class="secondary-button dialog-close" type="submit" aria-label="Закрыть">×</button>
+        </form>
+      </div>
+      <div class="advanced-actions" role="group" aria-label="Раздел управления доступом">
+        <button class="secondary-button" id="access-show-groups" type="button" aria-pressed="true">Группы</button>
+        <button class="secondary-button" id="access-show-grants" type="button" aria-pressed="false">Права</button>
+      </div>
+      <form id="group-form">
+        <h3>Группа</h3>
+        <fieldset class="editor-fields" id="group-fields">
+          <label class="editor-field">
+            <span>Выбрать группу</span>
+            <select id="group-select"></select>
+          </label>
+          <label class="editor-field">
+            <span>Название</span>
+            <input id="group-name" maxlength="100" required />
+          </label>
+          <label class="editor-field">
+            <span>ID участников</span>
+            <textarea id="group-members" rows="3" placeholder="42, 108"></textarea>
+            <span class="field-hint">Через запятую или с новой строки.</span>
+          </label>
+          <div class="dialog-actions">
+            <button class="secondary-button danger-button" type="button" id="group-delete" hidden>Удалить группу</button>
+            <button class="primary-button" type="submit">Сохранить группу</button>
+          </div>
+        </fieldset>
+      </form>
+      <section id="grant-section" hidden>
+        <h3>Назначенные права</h3>
+        <ul class="grant-list" id="grant-list"></ul>
+        <form id="grant-form">
+          <h3>Выдать право</h3>
+          <fieldset class="editor-fields" id="grant-fields">
+            <div class="editor-grid">
+              <label class="editor-field">
+                <span>Кому</span>
+                <select id="grant-subject">
+                  <option value="user">Пользователю</option>
+                  <option value="group">Группе</option>
+                </select>
+              </label>
+              <label class="editor-field" id="grant-user-field">
+                <span>ID пользователя</span>
+                <input id="grant-user" type="number" min="1" max="9007199254740991" required />
+              </label>
+              <label class="editor-field" id="grant-group-field" hidden>
+                <span>Группа</span>
+                <select id="grant-group" required disabled></select>
+              </label>
+              <label class="editor-field">
+                <span>На что</span>
+                <select id="grant-target">
+                  <option value="scope">На ключи в области</option>
+                  <option value="key">На отдельный ключ</option>
+                </select>
+              </label>
+              <label class="editor-field" id="grant-scope-field">
+                <span>Область</span>
+                <select id="grant-scope" required></select>
+              </label>
+              <label class="editor-field" id="grant-kind-field">
+                <span>Тип ключа</span>
+                <select id="grant-kind">
+                  <option value="config">Конфиги</option>
+                  <option value="feature_flag">Флаги</option>
+                </select>
+              </label>
+              <label class="editor-field" id="grant-key-field" hidden>
+                <span>Ключ</span>
+                <select id="grant-key" required disabled></select>
+              </label>
+              <label class="editor-field">
+                <span>Действие</span>
+                <select id="grant-action" required></select>
+              </label>
+            </div>
+            <div class="dialog-actions">
+              <button class="primary-button" type="submit">Выдать право</button>
+            </div>
+          </fieldset>
+        </form>
+      </section>
+      <p id="access-status" role="status"></p>
     </dialog>
 
     <dialog class="key-dialog management-dialog" id="management-dialog" aria-labelledby="management-title">
@@ -246,8 +385,9 @@
               <span>Флаг включён</span>
             </label>
             <label class="editor-field">
-              <span>Раскатка, %</span>
+              <span>Текущий процент раскатки</span>
               <input id="editor-rollout" name="rollout" type="number" min="0" max="100" step="1" required />
+              <span class="field-hint">Повышение доступно через этапы раскатки в карточке флага.</span>
             </label>
             <div class="editor-grid">
               <label class="editor-field">

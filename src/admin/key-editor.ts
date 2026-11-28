@@ -6,7 +6,7 @@ interface EditorOptions {
   key?: OnlineConfKey;
   scope: string;
   kind: OnlineConfKey['kind'];
-  scopes: string[];
+  scopes: Record<OnlineConfKey['kind'], string[]>;
 }
 
 const dialog = document.querySelector<HTMLDialogElement>('#key-editor')!;
@@ -107,8 +107,16 @@ export function bindKeyEditor(
   onSaved: (saved: OnlineConfKey) => void,
 ): (options: EditorOptions) => void {
   let original: OnlineConfKey | undefined;
-  let allowedScopes: string[] = [];
+  let allowedScopes: EditorOptions['scopes'] = { config: [], flag: [] };
   let pending: string[] = [];
+
+  /** Показывает области с правом создания для выбранного типа ресурса. */
+  function updateAllowedScopes(): void {
+    const available = allowedScopes[kindField.value as OnlineConfKey['kind']];
+    document.querySelector('#editor-scopes')!.replaceChildren(...available.map((name) => new Option(name)));
+    if (!original && !available.includes(scopeField.value)) { scopeField.value = available[0] ?? ''; }
+    updateTypeFields();
+  }
 
   /** Проверяет форму и сохраняет ключ, пока поле ввода заблокировано. */
   async function submit(): Promise<void> {
@@ -116,7 +124,7 @@ export function bindKeyEditor(
     let draft: OnlineConfKey;
     try {
       draft = readKey(original);
-      if (!allowedScopes.includes(draft.scope)) {
+      if (!original && !allowedScopes[draft.kind].includes(draft.scope)) {
         throw new Error('Выберите существующий scope из списка.');
       }
       if (draft.kind === 'flag') {
@@ -168,7 +176,7 @@ export function bindKeyEditor(
     onSaved(saved);
   }
 
-  kindField.addEventListener('change', updateTypeFields);
+  kindField.addEventListener('change', updateAllowedScopes);
   form.addEventListener('input', () => { errorText.hidden = true; });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -187,20 +195,24 @@ export function bindKeyEditor(
     form.reset();
     errorText.hidden = true;
     document.querySelector('#editor-title')!.textContent = edit ? 'Редактировать ключ' : 'Создать ключ';
-    document.querySelector('#editor-scopes')!.replaceChildren(...scopes.map((name) => new Option(name)));
     nameField.readOnly = scopeField.readOnly = kindField.disabled = edit;
     nameField.value = key?.name ?? '';
     scopeField.value = key?.scope ?? scope;
-    kindField.value = key?.kind ?? kind;
+    for (const option of kindField.options) {
+      option.disabled = !edit && scopes[option.value as OnlineConfKey['kind']].length === 0;
+    }
+    kindField.value = key?.kind ?? (scopes[kind].length ? kind : kind === 'flag' ? 'config' : 'flag');
     descriptionField.value = key?.description ?? '';
     valueField.value = key?.kind === 'config' ? JSON.stringify(key.value, null, 2) : '';
     enabledField.checked = key?.kind === 'flag' && key.enabled;
     rolloutField.value = key?.kind === 'flag' ? String(key.rollout) : '0';
+    rolloutField.max = rolloutField.value;
+    rolloutField.readOnly = key?.kind !== 'flag';
     if (key?.kind === 'flag') {
       includedField.value = key.included_users?.join(', ') ?? '';
       excludedField.value = key.excluded_users?.join(', ') ?? '';
     }
-    updateTypeFields();
+    updateAllowedScopes();
     dialog.showModal();
     if (edit) { descriptionField.focus(); }
   };
