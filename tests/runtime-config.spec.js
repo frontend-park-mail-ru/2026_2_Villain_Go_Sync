@@ -100,6 +100,7 @@ test('runtime-config меняет лимит и доступность публ�
   const categories = page.getByRole('group', { name: 'Направления и теги вакансии' });
   const trigger = categories.locator('summary');
   const options = categories.getByRole('checkbox');
+  const rows = categories.locator('.vacancy-form__category-option');
   const title = page.locator('#vacancy-title');
   const notice = page.locator('[data-vacancy-creation-notice]');
   const publish = page.getByRole('button', { name: 'Опубликовать вакансию' });
@@ -108,8 +109,10 @@ test('runtime-config меняет лимит и доступность публ�
   await expect(options).toHaveCount(0);
   await title.fill('Мой черновик');
   await trigger.press('Enter');
-  await options.nth(0).check();
-  await options.nth(1).check();
+  await rows.nth(0).click({ position: { x: 45, y: 22 } });
+  await expect(options.nth(0)).toBeChecked();
+  await rows.nth(1).click();
+  await expect(options.nth(1)).toBeChecked();
   await options.nth(2).press('Space');
   const menu = await categories.locator('[data-category-options]').boundingBox();
   expect(menu.y).toBeGreaterThanOrEqual(0);

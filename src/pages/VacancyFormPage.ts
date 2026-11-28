@@ -372,6 +372,12 @@ export default class VacancyFormPage implements Page {
       picker.addEventListener('toggle', positionOptions);
       window.addEventListener('resize', positionOptions, { signal });
       window.addEventListener('scroll', positionOptions, { passive: true, signal });
+      options.addEventListener('mousedown', (event) => {
+        const target = event.target as Element;
+        if (event.button === 0 && target.closest('label') && !(target instanceof HTMLInputElement)) {
+          event.preventDefault();
+        }
+      });
       options.addEventListener('change', () => {
         const ids = [...options.querySelectorAll<HTMLInputElement>('input:checked')].map((checkbox) => Number(checkbox.value));
         hidden.value = JSON.stringify(ids);
