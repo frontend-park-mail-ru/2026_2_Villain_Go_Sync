@@ -53,8 +53,6 @@ export default class VacanciesPage implements Page {
       const category = target.closest<HTMLButtonElement>('[data-category]')?.dataset.category?.toLowerCase();
       if (category) {
         this.#selectCategory(this.#selectedCategory === category ? null : category);
-      } else if (target.closest('[data-retry-categories]')) {
-        this.#loadCategories();
       }
     });
 
@@ -134,17 +132,10 @@ export default class VacanciesPage implements Page {
    */
   async #loadCategories(): Promise<void> {
     const { signal } = this.#abortController;
-    this.#filters.replaceChildren();
+    const categories = await getVacancyCategories(signal).catch(() => []);
 
-    try {
-      const categories = await getVacancyCategories(signal);
-      if (!signal.aborted && categories.length) {
-        this.#filters.innerHTML = categoryFiltersTemplate({ categories });
-      }
-    } catch {
-      if (!signal.aborted) {
-        this.#filters.innerHTML = categoryFiltersTemplate({ error: true });
-      }
+    if (!signal.aborted && categories.length) {
+      this.#filters.innerHTML = categoryFiltersTemplate({ categories });
     }
   }
 

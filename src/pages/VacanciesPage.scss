@@ -114,7 +114,6 @@
   &_owner &__footer {
     align-items: stretch;
     flex: 1;
-    justify-content: space-between;
     gap: 16px;
     margin-top: 0;
   }
@@ -124,6 +123,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+    margin-top: auto;
   }
 
   &__company {
@@ -143,6 +143,10 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     object-fit: cover;
+
+    &.image-frame:not(:has(> img)) {
+      @include profile-avatar-fallback;
+    }
   }
 
   &__company-name {
