@@ -113,3 +113,34 @@ test('длинный черновик восстанавливается цел�
   await saveEditor(page);
   expect(state.writes).toEqual([]);
 });
+
+test('на шаге описания поля растягиваются по высоте и остаются в колонке', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/vacancies/9/edit');
+  await page.getByRole('button', { name: 'Описание и навыки' }).click();
+  const fields = page.locator('.vacancy-form textarea');
+  await expect(fields).toHaveCount(4);
+  for (const field of await fields.all()) { await expect(field).toHaveCSS('resize', 'vertical'); }
+
+  const responsibilities = page.getByRole('textbox', { name: 'Обязанности' });
+  await responsibilities.scrollIntoViewIfNeeded();
+  const before = await responsibilities.boundingBox();
+  await page.mouse.move(before.x + before.width - 4, before.y + before.height - 4);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width + 150, before.y + before.height + 50, { steps: 8 });
+  await page.mouse.up();
+  const after = await responsibilities.boundingBox();
+  expect(after.height).toBeGreaterThan(before.height);
+  expect(after.width).toBe(before.width);
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const panel = await page.locator('.editor__panel:visible').boundingBox();
+    for (const field of await fields.all()) {
+      const box = await field.boundingBox();
+      expect(box.x + box.width).toBeLessThan(panel.x + panel.width);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

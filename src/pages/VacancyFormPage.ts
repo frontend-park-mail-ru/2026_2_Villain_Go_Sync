@@ -298,18 +298,22 @@ export default class VacancyFormPage implements Page {
     }
   }
 
-  /** Обновляет подсказку и доступность выбора без изменения сохранённых категорий. */
+  /** Обновляет список выбранных направлений, счётчик и доступность флажков. */
   #updateCategoryLimit(): void {
     if (!this.#form) { return; }
-    const select = this.#form.querySelector<HTMLSelectElement>('[data-category-select]')!;
-    if (!select.options.length) { return; }
+    const options = this.#form.querySelector<HTMLElement>('[data-category-options]')!;
+    const checkboxes = [...options.querySelectorAll<HTMLInputElement>('input')];
+    if (!checkboxes.length) { return; }
+    const trigger = this.#form.querySelector<HTMLElement>('[data-category-picker] > summary')!;
     const hidden = this.#form.elements.namedItem('category_ids') as HTMLInputElement;
     const hint = this.#form.querySelector<HTMLElement>('[data-category-hint]')!;
     const limit = currentRuntimeConfig().maxVacancyCategories;
-    const selected = select.selectedOptions.length;
+    const checked = checkboxes.filter((checkbox) => checkbox.checked);
+    const selected = checked.length;
     const exceeds = selected > limit;
-    for (const option of select.options) { option.disabled = selected >= limit && !option.selected; }
-    select.setAttribute('aria-invalid', String(exceeds && !hidden.disabled));
+    trigger.textContent = checked.map((checkbox) => checkbox.labels?.[0]?.textContent).join(', ') || 'Выберите направления';
+    for (const checkbox of checkboxes) { checkbox.disabled = selected >= limit && !checkbox.checked; }
+    options.closest('fieldset')!.setAttribute('aria-invalid', String(exceeds && !hidden.disabled));
     if (exceeds) {
       hint.textContent = hidden.disabled
         ? `Текущий лимит — ${limit}. Сохранённые направления можно оставить.`
@@ -325,27 +329,69 @@ export default class VacancyFormPage implements Page {
    */
   async #loadCategories(vacancy: VacancyFields): Promise<void> {
     const form = this.#form!;
-    const select = form.querySelector<HTMLSelectElement>('[data-category-select]')!;
+    const picker = form.querySelector<HTMLDetailsElement>('[data-category-picker]')!;
+    const trigger = picker.querySelector('summary')!;
+    const options = form.querySelector<HTMLElement>('[data-category-options]')!;
     const hidden = form.elements.namedItem('category_ids') as HTMLInputElement;
     const hint = form.querySelector<HTMLElement>('[data-category-hint]')!;
+    const { signal } = this.#abortController;
     try {
       const draft: number[] | null = hidden.value ? JSON.parse(hidden.value) : null;
-      if (Array.isArray(draft)) { hidden.disabled = false; }
-      const categories = await getVacancyCategories(this.#abortController.signal);
+      const restoredIds = Array.isArray(draft) ? new Set(draft) : null;
+      if (restoredIds) { hidden.disabled = false; }
+      const categories = await getVacancyCategories(signal);
       if (this.#isDestroyed || form !== this.#form) { return; }
+      if (!categories.length) {
+        hint.textContent = 'Справочник пока пуст';
+        return;
+      }
       const original = 'categories' in vacancy && Array.isArray(vacancy.categories) ? vacancy.categories : [];
       const originalIds = new Set(categories.filter(({ name }) => original.includes(name)).map(({ id }) => id));
-      for (const { id, name } of categories) { select.add(new Option(name, String(id), false, Array.isArray(draft) ? draft.includes(id) : original.includes(name))); }
-      select.disabled = !categories.length;
-      if (categories.length) { this.#updateCategoryLimit(); } else { hint.textContent = 'Справочник пока пуст'; }
-      select.addEventListener('change', () => {
-        const ids = [...select.selectedOptions].map((option) => Number(option.value));
+      const selectedIds = restoredIds ?? originalIds;
+      for (const { id, name } of categories) {
+        const option = document.createElement('label');
+        option.className = 'vacancy-form__category-option';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = String(id);
+        checkbox.checked = selectedIds.has(id);
+        option.append(checkbox, name);
+        options.append(option);
+      }
+      this.#updateCategoryLimit();
+      picker.hidden = false;
+      const positionOptions = (): void => {
+        if (!picker.open) { return; }
+        const bounds = trigger.getBoundingClientRect();
+        const above = bounds.top - 14;
+        const below = window.innerHeight - bounds.bottom - 14;
+        const openAbove = below < Math.min(options.scrollHeight, 240) && above > below;
+        picker.classList.toggle('vacancy-form__category-picker_above', openAbove);
+        options.style.setProperty('--category-menu-space', `${Math.max(0, openAbove ? above : below)}px`);
+      };
+      picker.addEventListener('toggle', positionOptions);
+      window.addEventListener('resize', positionOptions, { signal });
+      window.addEventListener('scroll', positionOptions, { passive: true, signal });
+      options.addEventListener('change', () => {
+        const ids = [...options.querySelectorAll<HTMLInputElement>('input:checked')].map((checkbox) => Number(checkbox.value));
         hidden.value = JSON.stringify(ids);
         hidden.disabled = this.#id !== null && ids.length === originalIds.size && ids.every((id) => originalIds.has(id));
         this.#updateCategoryLimit();
+        positionOptions();
+      });
+      const closeOnOutside = (event: Event): void => {
+        if (picker.open && !picker.contains(event.target as Node)) { picker.open = false; }
+      };
+      document.addEventListener('click', closeOnOutside, { signal });
+      document.addEventListener('focusin', closeOnOutside, { signal });
+      picker.addEventListener('keydown', (event) => {
+        if (!picker.open || event.key !== 'Escape') { return; }
+        event.preventDefault();
+        picker.open = false;
+        trigger.focus();
       });
     } catch {
-      if (!this.#isDestroyed) { hint.textContent = 'Не удалось загрузить направления'; }
+      if (!this.#isDestroyed && form === this.#form) { hint.textContent = 'Не удалось загрузить направления'; }
     }
   }
 
