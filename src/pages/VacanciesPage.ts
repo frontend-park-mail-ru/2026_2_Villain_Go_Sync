@@ -62,8 +62,6 @@ export default class VacanciesPage implements Page {
       const category = target.closest<HTMLButtonElement>('[data-category]')?.dataset.category?.toLowerCase();
       if (category) {
         this.#selectCategory(this.#selectedCategory === category ? null : category);
-      } else if (target.closest('[data-retry-categories]')) {
-        this.#loadCategories();
       }
     });
 
@@ -179,20 +177,15 @@ export default class VacanciesPage implements Page {
    */
   async #loadCategories(): Promise<void> {
     const { signal } = this.#abortController;
-    this.#filters.replaceChildren();
+    const categories = await getVacancyCategories(signal).catch(() => []);
+    if (signal.aborted) { return; }
 
-    try {
-      const categories = await getVacancyCategories(signal);
-      if (!signal.aborted) {
-        const popular = categories.filter(({ vacancy_count: count }) => count > 0)
-          .sort((a, b) => b.vacancy_count - a.vacancy_count || a.name.localeCompare(b.name, 'ru'))
-          .slice(0, POPULAR_CATEGORY_LIMIT);
-        if (popular.length) { this.#filters.innerHTML = categoryFiltersTemplate({ categories: popular }); }
-      }
-    } catch {
-      if (!signal.aborted) {
-        this.#filters.innerHTML = categoryFiltersTemplate({ error: true });
-      }
+    const popular = categories.filter(({ vacancy_count }) => vacancy_count > 0)
+      .sort((a, b) => b.vacancy_count - a.vacancy_count || a.name.localeCompare(b.name, 'ru'))
+      .slice(0, POPULAR_CATEGORY_LIMIT);
+
+    if (popular.length) {
+      this.#filters.innerHTML = categoryFiltersTemplate({ categories: popular });
     }
   }
 

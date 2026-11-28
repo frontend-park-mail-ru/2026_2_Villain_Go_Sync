@@ -338,15 +338,19 @@ test('категория из справочника сочетается с п�
   await expect(titles).toHaveCount(5);
 });
 
-test('при ошибке справочника каталог загружается, а категории можно запросить повторно', async ({ page }) => {
+test('при ошибке справочника каталог загружается без кнопки повтора', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 1, title: 'Аналитик', categories: ['Финансы'] }];
   await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: { data: [{ id: 2, name: 'Финансы', vacancy_count: 1 }] } }));
   await page.route('**/api/vacancy-categories', (route) => route.fulfill({ status: 500 }), { times: 1 });
+  const failedResponse = page.waitForResponse('**/api/vacancy-categories');
   await page.goto('/');
 
+  expect((await failedResponse).status()).toBe(500);
   await expect(page.getByRole('link', { name: 'Аналитик' })).toBeVisible();
-  await page.getByRole('button', { name: 'Повторить загрузку категорий' }).click();
+  await expect(page.getByRole('button', { name: 'Повторить загрузку категорий' })).toHaveCount(0);
+
+  await page.reload();
   await expect(page.getByRole('button', { name: 'Финансы' })).toBeVisible();
 });
 
@@ -374,6 +378,9 @@ for (const [role, resource, listPath, published] of [
     await expect(publishedLink).toBeVisible();
     if (role === 'employer') {
       await expect(page.locator('.vacancy-card_owner .chip')).toHaveText(['Go', 'PostgreSQL', '+3']);
+      const [draftOffset, publishedOffset] = await page.locator('.vacancy-card_owner [data-action="delete"]').evaluateAll((buttons) =>
+        buttons.map((button) => button.closest('article').getBoundingClientRect().bottom - button.getBoundingClientRect().bottom));
+      expect(draftOffset).toBeCloseTo(publishedOffset);
     }
 
     const filters = page.getByRole('button', { name: 'Фильтры', exact: true });
