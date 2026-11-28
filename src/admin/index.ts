@@ -1,12 +1,16 @@
 import './styles.scss';
 
 import { ApiError } from '../api';
+import { enableAccessManagement } from './access';
+import type { Permission } from './advanced-api';
 import { prepareFlagCheck } from './flag-check';
+import { prepareRollout } from './flag-rollout';
 import { enableHistory } from './history';
 import { bindKeyEditor } from './key-editor';
 import renderKeyRows from './key-rows.hbs';
 import { sameKey, type OnlineConfFlag, type OnlineConfKey } from './keys';
 import { enableManagement } from './management';
+import { enablePolicies } from './policies';
 import {
   deleteOnlineConfKey, getOnlineConfCatalog, getOnlineConfOverrides, saveOnlineConfKey, saveOnlineConfOverrides,
   type OnlineConfCatalog, type OnlineConfScope,
@@ -46,6 +50,31 @@ let detailRequest = 0;
 let deletingKeyId: number | undefined;
 
 const openEditor = bindKeyEditor(persistKey, showSavedKey);
+
+/**
+ * Проверяет доступное в интерфейсе действие по полученным от сервера правам.
+ * @param action Действие пользователя.
+ * @param key Ключ или область и тип будущего ключа.
+ * @returns Доступно ли действие.
+ */
+function allows(action: Permission, key: Pick<OnlineConfKey, 'id' | 'scopeId' | 'kind'>): boolean {
+  const access = loadedCatalog?.access;
+  if (access?.full) { return true; }
+  const type = key.kind === 'flag' ? 'feature_flag' : 'config';
+  return access?.grants.some((grant) => grant.action === action && (
+    grant.key_id !== undefined ? grant.key_id === key.id : grant.scope_id === key.scopeId && grant.key_type === type
+  )) ?? false;
+}
+
+/**
+ * Фильтрует области по праву создания ключа.
+ * @param kind Тип будущего ключа.
+ * @returns Названия доступных областей.
+ */
+function creatableScopes(kind: OnlineConfKey['kind']): string[] {
+  return loadedCatalog?.scopes.filter((entry) => allows('create', { kind, scopeId: entry.id }))
+    .map((entry) => entry.name).sort() ?? [];
+}
 
 /**
  * Возвращает области, задействованные в каталоге.
@@ -116,7 +145,8 @@ async function loadOverrides(flag: OnlineConfFlag, version: number): Promise<voi
   try {
     const updated = await getOnlineConfOverrides(flag);
     if (!dialog.open || version !== detailRequest) { return; }
-    selectedKey = updated;
+    selectedKey = selectedKey?.kind === 'flag'
+      ? { ...selectedKey, included_users: updated.included_users, excluded_users: updated.excluded_users } : updated;
     renderOverrides(updated);
     overrideStatus.hidden = true;
     editButton.disabled = keyIsDeleting(updated);
@@ -147,12 +177,26 @@ function openKey(key: OnlineConfKey): void {
   overridePanel.hidden = true;
   overrideStatus.hidden = true;
   deleteError.hidden = true;
-  deleteButton.hidden = key.id === undefined;
+  deleteButton.hidden = key.id === undefined || !allows('delete', key);
   deleteButton.disabled = deletingKeyId !== undefined;
+  editButton.hidden = !allows('update', key);
   editButton.disabled = keyIsDeleting(key);
   prepareFlagCheck(isFlag ? key.id : undefined);
   dialog.showModal();
-  if (isFlag) { void loadOverrides(key, version); }
+  if (isFlag) {
+    prepareRollout(key, {
+      canUpdate: allows('update', key),
+      canApprove: allows('approve', key),
+      onFlag: (flag) => {
+        if (!dialog.open || detailRequest !== version || selectedKey?.kind !== 'flag') { return; }
+        selectedKey = { ...selectedKey, enabled: flag.enabled, rollout: flag.rollout };
+        dialog.querySelector('#dialog-value')!.textContent = `${flag.enabled ? 'Включён' : 'Выключен'} · ${flag.rollout}%`;
+        updateKey(flag);
+        renderCatalog();
+      },
+    });
+    void loadOverrides(key, version);
+  }
 }
 
 /**
@@ -167,7 +211,7 @@ function keyIsDeleting(key: OnlineConfKey): boolean {
 /** Подтверждает удаление открытого ресурса и обновляет каталог. */
 async function removeKey(): Promise<void> {
   const key = selectedKey;
-  if (key?.id === undefined || deletingKeyId !== undefined
+  if (key?.id === undefined || !allows('delete', key) || deletingKeyId !== undefined
     || !window.confirm(`Удалить ключ «${key.scope}.${key.name}»?`)) { return; }
   const version = detailRequest;
   deletingKeyId = key.id;
@@ -209,6 +253,7 @@ function updateScopes(next: OnlineConfScope[]): void {
   const selected = loadedCatalog.scopes.find((entry) => entry.name === scope.value)?.id;
   const names = new Map(next.map((entry) => [entry.id, entry.name]));
   loadedCatalog.scopes = next;
+  createButton.hidden = creatableScopes('config').length + creatableScopes('flag').length === 0;
   keys = keys.flatMap((key) => {
     const name = key.scopeId === undefined ? key.scope : names.get(key.scopeId);
     return name === undefined ? [] : [{ ...key, scope: name }];
@@ -224,7 +269,16 @@ function updateScopes(next: OnlineConfScope[]): void {
  */
 function editKey(key?: OnlineConfKey): void {
   saveFeedback.textContent = '';
-  openEditor({ key, scope: scope.value, kind: kind === 'flag' ? 'flag' : 'config', scopes: scopes() });
+  openEditor({
+    key, scope: scope.value, kind: kind === 'flag' ? 'flag' : 'config',
+    scopes: { config: creatableScopes('config'), flag: creatableScopes('flag') },
+    canSetOverridesInScope: (name) => {
+      const scopeId = loadedCatalog?.scopes.find((entry) => entry.name === name)?.id;
+      if (scopeId === undefined) { return false; }
+      const flag = { scopeId, kind: 'flag' } as const;
+      return allows('read', flag) && allows('update', flag);
+    },
+  });
 }
 
 /**
@@ -232,6 +286,7 @@ function editKey(key?: OnlineConfKey): void {
  * @param key Ключ из ответа сервера.
  */
 function updateKey(key: OnlineConfKey): void {
+  if (!allows('read', key)) { return; }
   const index = keys.findIndex((entry) => sameKey(entry, key));
   if (index < 0) { keys.push(key); } else { keys[index] = key; }
 }
@@ -271,7 +326,11 @@ function showSavedKey(key: OnlineConfKey): void {
   renderCatalog();
 
   const index = visibleKeys.findIndex((entry) => sameKey(entry, key));
-  saveFeedback.textContent = index < 0 ? 'Ключ сохранён. Он скрыт текущими фильтрами.' : 'Ключ сохранён.';
+  if (!allows('read', key)) {
+    saveFeedback.textContent = 'Ключ сохранён. Для просмотра требуется отдельное право.';
+  } else {
+    saveFeedback.textContent = index < 0 ? 'Ключ сохранён. Он скрыт текущими фильтрами.' : 'Ключ сохранён.';
+  }
   const keyButton = rows.querySelector<HTMLButtonElement>(`[data-key-index="${index}"]`);
   if (keyButton) { keyButton.focus(); } else { createButton.focus({ preventScroll: true }); }
 }
@@ -300,10 +359,16 @@ async function loadCatalog(): Promise<void> {
   }
 
   refreshFilters();
-  enableHistory();
-  enableManagement(loadedCatalog.ownerUserId, loadedCatalog.role, updateScopes);
+  if (loadedCatalog.access.full) {
+    enableHistory();
+    enableManagement(loadedCatalog.ownerUserId, loadedCatalog.role, updateScopes);
+    enablePolicies();
+  }
+  if (loadedCatalog.role === 'owner') {
+    enableAccessManagement(() => ({ scopes: loadedCatalog?.scopes ?? [], keys }));
+  }
   loadState.hidden = true;
-  createButton.hidden = false;
+  createButton.hidden = creatableScopes('config').length + creatableScopes('flag').length === 0;
   catalog.hidden = false;
   renderCatalog();
 }
@@ -326,10 +391,11 @@ rows.addEventListener('click', (event) => {
 createButton.addEventListener('click', () => editKey());
 deleteButton.addEventListener('click', () => { void removeKey(); });
 editButton.addEventListener('click', () => {
-  if (!selectedKey) { return; }
+  if (!selectedKey || !allows('update', selectedKey)) { return; }
   dialog.close();
   editKey(selectedKey);
 });
+dialog.addEventListener('close', () => { if (!dialog.open) { prepareRollout(); } });
 
 reset.addEventListener('click', () => {
   search.value = '';

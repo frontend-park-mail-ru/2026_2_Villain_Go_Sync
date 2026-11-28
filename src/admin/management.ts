@@ -26,7 +26,7 @@ const cancel = document.querySelector<HTMLButtonElement>('#management-cancel')!;
 const submit = document.querySelector<HTMLButtonElement>('#management-submit')!;
 
 type Mode = 'scopes' | 'admins';
-const roleLabels = { owner: 'Владелец', admin: 'Администратор' };
+const roleLabels = { owner: 'Владелец', admin: 'Администратор', member: 'Ограниченный доступ' };
 let mode: Mode = 'scopes';
 let editing: number | undefined;
 let actorId: number;

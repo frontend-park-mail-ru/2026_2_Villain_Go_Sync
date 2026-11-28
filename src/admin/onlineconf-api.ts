@@ -1,4 +1,5 @@
 import { ApiError, onlineConfRequest } from '../api';
+import { getAccess, type Access } from './advanced-api';
 import { parseKey, type OnlineConfFlag, type OnlineConfKey } from './keys';
 
 export interface OnlineConfScope {
@@ -7,7 +8,7 @@ export interface OnlineConfScope {
   description: string | null;
 }
 
-export type OnlineConfRole = 'owner' | 'admin';
+export type OnlineConfRole = 'owner' | 'admin' | 'member';
 
 export interface OnlineConfAdmin {
   userId: number;
@@ -19,6 +20,7 @@ export interface OnlineConfCatalog {
   role: OnlineConfRole;
   scopes: OnlineConfScope[];
   keys: OnlineConfKey[];
+  access: Access;
 }
 
 export interface HistoryEntry {
@@ -207,7 +209,9 @@ function readScope(value: unknown): OnlineConfScope {
  */
 function readAdmin(value: unknown): OnlineConfAdmin {
   const admin = record(value);
-  if (admin.role !== 'owner' && admin.role !== 'admin') { throw new TypeError('Некорректная роль OnlineConf'); }
+  if (admin.role !== 'owner' && admin.role !== 'admin' && admin.role !== 'member') {
+    throw new TypeError('Некорректная роль OnlineConf');
+  }
   return { userId: resourceId(admin.user_id), role: admin.role };
 }
 
@@ -217,12 +221,13 @@ function readAdmin(value: unknown): OnlineConfAdmin {
  */
 export async function getOnlineConfCatalog(): Promise<OnlineConfCatalog> {
   const actor = readAdmin(await onlineConfRequest('GET', '/me'));
-  const [scopes, keys] = await Promise.all([getOnlineConfScopes(), getPages('/keys')]);
+  const [scopes, keys, access] = await Promise.all([getOnlineConfScopes(), getPages('/keys'), getAccess()]);
   return {
     ownerUserId: actor.userId,
     role: actor.role,
     scopes,
     keys: keys.map(readKey),
+    access,
   };
 }
 
@@ -291,6 +296,18 @@ export async function deleteOnlineConfKey(key: OnlineConfKey): Promise<void> {
 }
 
 /**
+ * Читает актуальный процент флага.
+ * @param id Идентификатор флага.
+ * @param signal Сигнал отмены запроса.
+ * @returns Действующее состояние флага.
+ */
+export async function getOnlineConfFlag(id: number, signal?: AbortSignal): Promise<OnlineConfFlag> {
+  const flag = readKey(await onlineConfRequest('GET', `/flags/${resourceId(id)}`, undefined, signal));
+  if (flag.kind !== 'flag') { throw new TypeError('Ожидался feature flag'); }
+  return flag;
+}
+
+/**
  * Сохраняет общие поля и значение конфига или состояние флага.
  * @param catalog Области и текущий администратор.
  * @param draft Данные из формы.
@@ -312,6 +329,9 @@ export async function saveOnlineConfKey(
   };
   const endpoint = draft.kind === 'config' ? '/configs' : '/flags';
   const path = original ? `${endpoint}/${resourceId(original.id)}` : endpoint;
+  if (draft.kind === 'flag' && original?.kind === 'flag' && draft.rollout === original.rollout) {
+    return readKey(await onlineConfRequest('PATCH', path, { ...common, enabled: draft.enabled }));
+  }
   const body = draft.kind === 'config'
     ? { ...common, value: draft.value }
     : { ...common, enabled: draft.enabled, rollout_percentage: draft.rollout };
