@@ -201,7 +201,8 @@ test('вакансия сохраняет направления и обязат
   const state = await mockAPI(page, 'employer');
   await page.goto('/vacancies/new');
   await page.locator('[name=title]').fill('Разработчик');
-  await page.locator('[data-category-select]').selectOption('12');
+  await page.locator('[data-category-picker] > summary').click();
+  await page.getByRole('checkbox', { name: 'Разработка' }).check();
   const step = page.locator('[data-step]');
   await step.last().click();
   await expect(page.locator('[name=responsibilities]')).toBeFocused();
