@@ -20,6 +20,9 @@ export class ListFilters {
   /** @returns Применены ли ограничения к выдаче. */
   get active(): boolean { return this.#values.size > 0; }
 
+  /** @returns Значения фильтров для запроса к API. */
+  get params(): URLSearchParams { return new URLSearchParams(this.#values); }
+
   /** Убирает все ограничения выдачи. */
   reset(): void { this.#values = new URLSearchParams(); }
 

@@ -9,6 +9,13 @@ import resultsTemplate from './ApplicantsResults.hbs';
 
 const SKELETON_COUNT = 3;
 const PAGE_SIZE = 12;
+const STAGES = [
+  { type: 'new', title: 'Новые' },
+  { type: 'viewed', title: 'Рассмотрение', stage: 'reviewing' },
+  { type: 'interview', title: 'Собеседование', stage: 'interview' },
+  { type: 'accepted', title: 'Предложение', stage: 'offer' },
+  { type: 'rejected', title: 'Отказ', stage: 'rejected' },
+];
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -24,6 +31,7 @@ export default class ApplicantsPage implements Page {
   #search!: HTMLFormElement;
   #input!: HTMLInputElement;
   #content!: HTMLElement;
+  #loadingStatus!: HTMLElement;
 
   /**
    * Рисует страницу в контейнер и загружает отклики.
@@ -35,6 +43,7 @@ export default class ApplicantsPage implements Page {
     this.#search = container.querySelector<HTMLFormElement>('.applicants__search')!;
     this.#input = this.#search.querySelector<HTMLInputElement>('#applicants-query')!;
     this.#content = container.querySelector<HTMLElement>('.applicants__content')!;
+    this.#loadingStatus = container.querySelector<HTMLElement>('.applicants__loading-status')!;
 
     this.#search.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -52,7 +61,11 @@ export default class ApplicantsPage implements Page {
       button.addEventListener('click', () => {
         this.#view = button.dataset.view!;
         container.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
-        if (this.#applicants) { this.#renderList(); }
+        if (this.#applicants) {
+          this.#renderList();
+        } else if (this.#content.ariaBusy === 'true') {
+          this.#renderLoading();
+        }
       });
     }
 
@@ -123,19 +136,29 @@ export default class ApplicantsPage implements Page {
     const { signal } = this.#abortController;
 
     this.#applicants = null;
-    this.#search.hidden = true;
-    this.#content.innerHTML = resultsTemplate({ isLoading: true, skeletons: Array.from({ length: SKELETON_COUNT }) });
+    this.#search.inert = true;
+    this.#search.hidden = false;
+    this.#content.ariaBusy = 'true';
+    this.#loadingStatus.textContent = 'Загрузка откликов';
+    this.#renderLoading();
 
     try {
       this.#applicants = (await getEmployerApplicants({ signal }))
         .sort((a, b) => new Date(b.applied_at).getTime() - new Date(a.applied_at).getTime());
     } catch (error) {
       if (!signal.aborted) {
+        this.#search.hidden = true;
         this.#content.innerHTML = resultsTemplate({ error: (error as Error).message });
       }
 
       return;
+    } finally {
+      this.#search.inert = false;
+      this.#content.ariaBusy = 'false';
+      this.#loadingStatus.textContent = '';
     }
+
+    if (signal.aborted) { return; }
 
     const select = this.#search.elements.namedItem('vacancy') as HTMLSelectElement;
     const vacancies = new Map(this.#applicants.map((item) => [item.vacancy_id, item.vacancy_title]));
@@ -143,6 +166,18 @@ export default class ApplicantsPage implements Page {
     const initialVacancy = Number(new URLSearchParams(location.search).get('vacancy'));
     if (vacancies.has(initialVacancy)) { select.value = String(initialVacancy); }
     this.#renderList();
+  }
+
+  /** Показывает заглушки для выбранного вида откликов. */
+  #renderLoading(): void {
+    this.#content.innerHTML = resultsTemplate({
+      isLoading: true,
+      hasResults: true,
+      board: this.#view === 'board',
+      table: this.#view === 'table',
+      columns: STAGES,
+      skeletons: Array.from({ length: SKELETON_COUNT }),
+    });
   }
 
   /**
@@ -198,18 +233,14 @@ export default class ApplicantsPage implements Page {
         coverLetter: applicant.cover_letter,
       };
     });
-    const stages = [
-      ['new', 'Новые'], ['viewed', 'Рассмотрение'], ['interview', 'Собеседование'],
-      ['accepted', 'Предложение'], ['rejected', 'Отказ'],
-    ];
-    if (applicants.some((item) => item.status.type === 'unknown')) { stages.push(['unknown', 'Другой статус']); }
+    const stages = [...STAGES];
+    if (applicants.some((item) => item.status.type === 'unknown')) { stages.push({ type: 'unknown', title: 'Другой статус' }); }
     this.#content.innerHTML = resultsTemplate({
-      applicants, total: found.length,
+      applicants, total: found.length, hasResults: applicants.length > 0,
       board: this.#view === 'board', table: this.#view === 'table',
-      columns: stages.map(([type, title]) => {
-        const cards = applicants.filter((item) => item.status.type === type);
-        const stage = ({ viewed: 'reviewing', interview: 'interview', accepted: 'offer', rejected: 'rejected' } as Record<string, string>)[type];
-        return { type, title, stage, count: cards.length, cards };
+      columns: stages.map((stage) => {
+        const cards = applicants.filter((item) => item.status.type === stage.type);
+        return { ...stage, count: cards.length, cards };
       }),
       hasQuery: Boolean(query || vacancy || days),
       pagination: this.#view === 'board' ? '' : renderPagination(this.#page, pageCount),

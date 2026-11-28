@@ -501,6 +501,24 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
+interface ListPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/**
+ * @param data Данные страницы из API.
+ * @returns Записи и курсор, выданный сервером.
+ */
+function readListPage<T>(data: unknown): ListPage<T> {
+  const items = getField(data, 'items');
+  const nextCursor = getField(getField(data, 'pagination'), 'next_cursor');
+  if (!Array.isArray(items) || (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor))) {
+    throw new ApiError(500, data);
+  }
+  return { items, nextCursor };
+}
+
 /**
  * Получает страницы по непрозрачному курсору до конца выдачи для локального поиска и фильтрации.
  * @param path Путь списка, включая фильтры API.
@@ -514,12 +532,10 @@ async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   for (;;) {
     const data = await request('GET', url, { signal });
     if (data === null || Array.isArray(data)) { return records.concat(data ?? []); }
-    const items = getField(data, 'items');
-    const next = getField(getField(data, 'pagination'), 'next_cursor');
-    if (!Array.isArray(items)) { throw new ApiError(500, data); }
+    const { items, nextCursor: next } = readListPage<T>(data);
     records.push(...items);
     if (next === null) { return records; }
-    if (typeof next !== 'string' || !next || seen.has(next)) { throw new ApiError(500, data); }
+    if (seen.has(next)) { throw new ApiError(500, data); }
     seen.add(next);
     url = path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ cursor: next, limit: '100' });
   }
@@ -529,8 +545,27 @@ async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
  * @param signal Сигнал отмены загрузки.
  * @returns Справочник направлений вакансий.
  */
-export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: number; name: string }[]> {
+export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: number; name: string; vacancy_count: number }[]> {
   return getList('/vacancy-categories', signal);
+}
+
+/**
+ * @param filters Поисковый запрос и фильтры каталога.
+ * @param options Настройки запроса страницы.
+ * @param options.limit Размер страницы.
+ * @param options.cursor Курсор из предыдущего ответа сервера.
+ * @param options.signal Сигнал отмены запроса.
+ * @returns Страница каталога или список от API без курсорной пагинации.
+ */
+export async function getVacanciesPage(
+  filters: URLSearchParams,
+  { limit, cursor, signal }: { limit: number; cursor?: string; signal?: AbortSignal },
+): Promise<ListPage<Vacancy> | Vacancy[]> {
+  const params = new URLSearchParams(filters);
+  params.set('limit', String(limit));
+  if (cursor) { params.set('cursor', cursor); }
+  const data = await request('GET', `/vacancies?${params}`, { signal });
+  return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
 }
 
 /**

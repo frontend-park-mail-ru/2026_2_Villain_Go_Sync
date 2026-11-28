@@ -1,0 +1,18 @@
+<div class="applicant-card applicant-card_skeleton">
+  <div class="applicant-card__summary">
+    <div class="applicant-card__identity">
+      <span class="skeleton applicant-card__skeleton-avatar"></span>
+      <span class="skeleton applicant-card__skeleton-name"></span>
+      {{#unless board}}<span class="skeleton applicant-card__skeleton-status"></span>{{/unless}}
+    </div>
+    <div class="applicant-card__details">
+      <div class="skeleton applicant-card__skeleton-line"></div>
+      <div class="skeleton applicant-card__skeleton-line applicant-card__skeleton-line_short"></div>
+    </div>
+  </div>
+  <div class="applicant-card__bottom">
+    <span class="skeleton applicant-card__skeleton-date"></span>
+    <span class="skeleton applicant-card__skeleton-action"></span>
+  </div>
+  {{#unless board}}<div class="skeleton applicant-card__skeleton-link"></div>{{/unless}}
+</div>

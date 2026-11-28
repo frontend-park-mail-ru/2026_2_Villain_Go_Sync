@@ -1,25 +1,4 @@
-{{#if isLoading}}
-  <div class="applicants__search-loading" aria-hidden="true">
-    <div class="skeleton applicants__search-skeleton"></div>
-    <div class="skeleton applicants__search-button-skeleton"></div>
-  </div>
-  <div class="card-grid" aria-hidden="true">
-    {{#each skeletons}}
-      <div class="applicant-card applicant-card_skeleton">
-        <div class="applicant-card__summary">
-          <div class="skeleton applicant-card__skeleton-name"></div>
-          <div class="skeleton applicant-card__skeleton-line"></div>
-          <div class="skeleton applicant-card__skeleton-line applicant-card__skeleton-line_short"></div>
-          <div class="applicant-card__meta">
-            <div class="skeleton applicant-card__skeleton-date"></div>
-            <div class="skeleton applicant-card__skeleton-status"></div>
-          </div>
-        </div>
-        <div class="skeleton applicant-card__skeleton-button"></div>
-      </div>
-    {{/each}}
-  </div>
-{{else if error}}
+{{#if error}}
   <div class="empty-state">
     <h2 class="empty-state__title">Не удалось загрузить отклики</h2>
     <p class="empty-state__text">{{error}}</p>
@@ -27,23 +6,31 @@
       Повторить
     </button>
   </div>
-{{else if applicants}}
-  <p class="applicants__count">Откликов по выбранным вакансиям: {{total}}</p>
+{{else if hasResults}}
+  {{#if isLoading}}
+    <div class="skeleton applicants__count-skeleton" aria-hidden="true"></div>
+  {{else}}
+    <p class="applicants__count">Откликов по выбранным вакансиям: {{total}}</p>
+  {{/if}}
   {{#if board}}
-    <div class="applicants__board">
+    <div class="applicants__board" {{#if isLoading}}aria-hidden="true"{{/if}}>
       {{#each columns}}
         <section class="pipeline pipeline_{{type}}" {{#if stage}}data-stage="{{stage}}"{{/if}}>
-          <h2>{{title}} <span>{{count}}</span></h2>
+          <h2>{{title}} <span{{#if ../isLoading}} class="skeleton pipeline__count-skeleton"{{/if}}>{{count}}</span></h2>
           <div class="pipeline__cards">
-            {{#each cards}}
-              {{> "../components/ApplicantCard" board=true}}
-            {{/each}}
+            {{#if ../isLoading}}
+              {{> "./ApplicantCardSkeleton" board=true}}
+            {{else}}
+              {{#each cards}}
+                {{> "../components/ApplicantCard" board=true}}
+              {{/each}}
+            {{/if}}
           </div>
         </section>
       {{/each}}
     </div>
   {{else if table}}
-    <div class="applicants__table-wrap">
+    <div class="applicants__table-wrap" {{#if isLoading}}aria-hidden="true"{{/if}}>
       <table class="applicants__table">
         <thead>
           <tr>
@@ -56,31 +43,55 @@
           </tr>
         </thead>
         <tbody>
-          {{#each applicants}}
-            <tr>
-              <td>
-                <div class="applicant-card__identity">
-                  <span class="applicant-card__avatar" data-image-url="{{avatarUrl}}" aria-hidden="true">{{initials}}</span>
-                  <a href="/applicants/{{id}}">{{name}}</a>
-                </div>
-              </td>
-              <td>{{vacancy}}</td>
-              <td>{{resume}}</td>
-              <td>{{status.label}}</td>
-              <td>{{date}}</td>
-              <td>
-                <button type="button" class="button button_ghost" data-preview="{{id}}">Подробнее</button>
-              </td>
-            </tr>
-          {{/each}}
+          {{#if isLoading}}
+            {{#each skeletons}}
+              <tr>
+                <td>
+                  <div class="applicant-card__identity">
+                    <span class="skeleton applicant-card__skeleton-avatar"></span>
+                    <span class="skeleton applicant-card__skeleton-name"></span>
+                  </div>
+                </td>
+                <td><div class="skeleton applicant-card__skeleton-line"></div></td>
+                <td><div class="skeleton applicant-card__skeleton-line"></div></td>
+                <td><div class="skeleton applicant-card__skeleton-line"></div></td>
+                <td><div class="skeleton applicant-card__skeleton-line"></div></td>
+                <td><div class="skeleton applicant-card__skeleton-action"></div></td>
+              </tr>
+            {{/each}}
+          {{else}}
+            {{#each applicants}}
+              <tr>
+                <td>
+                  <div class="applicant-card__identity">
+                    <span class="applicant-card__avatar" data-image-url="{{avatarUrl}}" aria-hidden="true">{{initials}}</span>
+                    <a href="/applicants/{{id}}">{{name}}</a>
+                  </div>
+                </td>
+                <td>{{vacancy}}</td>
+                <td>{{resume}}</td>
+                <td>{{status.label}}</td>
+                <td>{{date}}</td>
+                <td>
+                  <button type="button" class="button button_ghost" data-preview="{{id}}">Подробнее</button>
+                </td>
+              </tr>
+            {{/each}}
+          {{/if}}
         </tbody>
       </table>
     </div>
   {{else}}
-    <div class="card-grid">
-      {{#each applicants}}
-        {{> "../components/ApplicantCard"}}
-      {{/each}}
+    <div class="card-grid" {{#if isLoading}}aria-hidden="true"{{/if}}>
+      {{#if isLoading}}
+        {{#each skeletons}}
+          {{> "./ApplicantCardSkeleton"}}
+        {{/each}}
+      {{else}}
+        {{#each applicants}}
+          {{> "../components/ApplicantCard"}}
+        {{/each}}
+      {{/if}}
     </div>
   {{/if}}
   {{{pagination}}}
