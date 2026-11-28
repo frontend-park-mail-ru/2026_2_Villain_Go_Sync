@@ -35,14 +35,13 @@
   }
 
   &__filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+
     &:empty { display: none; }
 
     .chip {
-      max-width: 100%;
-      height: auto;
-      min-height: 32px;
-      white-space: normal;
-      overflow-wrap: anywhere;
+      flex: none;
 
       &.chip_selected:hover { background: var(--color-accent); }
     }
@@ -52,6 +51,15 @@
     display: flex;
     flex-direction: column;
     gap: 32px;
+  }
+
+  &__more {
+    margin-top: 16px;
+    text-align: center;
+    overflow-anchor: none;
+
+    p { margin: 0 0 8px; }
+    button[aria-disabled='true'] { cursor: wait; }
   }
 }
 

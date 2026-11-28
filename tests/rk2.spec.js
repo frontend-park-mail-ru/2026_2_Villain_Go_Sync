@@ -234,29 +234,69 @@ test('причина отказа сохраняется и карточка п�
   await expect(dialog.locator('[name=comment]')).toHaveValue('Требуется опыт с Go');
 });
 
-test('поиск по городу и формату включает вакансии со следующей страницы API', async ({ page }) => {
+test('каталог добавляет вакансии по курсору и сбрасывает список при фильтрации', async ({ page }) => {
   await mockAPI(page, 'seeker');
   const cursor = 'next+/=';
+  const requests = [];
+  let failNext = true;
   await page.route('**/api/vacancies*', (route) => {
-    const next = new URL(route.request().url()).searchParams.get('cursor');
-    const item = next === cursor ? { id: 2, title: 'Аналитик', city: 'Казань', work_format: 'remote' }
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(Object.fromEntries(params));
+    const next = params.get('cursor') === cursor;
+    const filtered = params.has('city');
+    if (next && failNext) {
+      failNext = false;
+      return route.fulfill({ status: 500 });
+    }
+    const item = next || filtered ? { id: 2, title: 'Аналитик', city: 'Казань', work_format: 'remote' }
       : { id: 1, title: 'Инженер', city: 'Москва', work_format: 'office' };
-    return route.fulfill({ json: { data: { items: [item], pagination: { next_cursor: next ? null : cursor, total: 2, limit: 1 } } } });
+    return route.fulfill({ json: { data: {
+      items: [item], pagination: { next_cursor: next || filtered ? null : cursor, total: filtered ? 1 : 2, limit: 6 },
+    } } });
   });
   await page.goto('/');
-  await expect(page.locator('.vacancy-card')).toHaveCount(2);
+  const titles = page.locator('.vacancy-card__title');
+  const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+  await expect(titles).toHaveText(['Инженер']);
+  const firstTitle = await titles.first().elementHandle();
+  expect(requests).toEqual([{ limit: '6' }]);
+  await more.click();
+  await expect(page.getByText('Не удалось загрузить ещё вакансии.')).toBeVisible();
+  await expect(titles).toHaveText(['Инженер']);
+  await more.click();
+  await expect(titles).toHaveText(['Инженер', 'Аналитик']);
+  await expect(more).toBeHidden();
+  expect(await firstTitle.evaluate((node) => node.isConnected)).toBe(true);
+  expect(requests.slice(1)).toEqual([{ cursor, limit: '6' }, { cursor, limit: '6' }]);
+
   await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
   await page.getByLabel('Удалённо').check();
   await page.getByLabel('Город').fill('каз');
   await page.getByRole('button', { name: 'Показать вакансии' }).click();
-  await expect(page.locator('.vacancy-card')).toHaveCount(1);
-  await expect(page.locator('.vacancy-card')).toContainText('Аналитик');
+  await expect(titles).toHaveText(['Аналитик']);
+  await expect(more).toBeHidden();
+  expect(requests.at(-1)).toEqual({ work_format: 'remote', city: 'каз', limit: '6' });
+});
+
+test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
+  await mockAPI(page, 'seeker');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
+    data: ['Образование', 'Дизайн', 'Финансы', 'ИТ', 'Управление', 'Продажи', 'Маркетинг', 'Поддержка']
+      .map((name, id) => ({ name, id: id + 1, vacancy_count: [0, 3, 9, 10, 2, 6, 1, 4][id] })),
+  } }));
+  await page.goto('/');
+  const tags = page.getByRole('group', { name: 'Категории вакансий' }).getByRole('button');
+  await expect(tags).toHaveText(['ИТ', 'Финансы', 'Продажи', 'Поддержка', 'Дизайн', 'Управление']);
+  const rows = await tags.evaluateAll((buttons) => new Set(buttons.map((button) => button.offsetTop)).size);
+  expect(rows).toBe(1);
 });
 
 test('категория из справочника сочетается с поиском и фильтром зарплаты', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
-    data: [{ id: 1, name: 'ИТ' }, { id: 2, name: 'Финансы' }, { id: 3, name: 'Образование' }],
+    data: [{ id: 1, name: 'ИТ', vacancy_count: 3 }, { id: 2, name: 'Финансы', vacancy_count: 1 },
+      { id: 3, name: 'ИТ-консалтинг', vacancy_count: 1 }],
   } }));
   state.documents = [
     { id: 1, title: 'Аналитик платформы', categories: ['ит'], salary_from: 200000, currency: 'RUB' },
@@ -288,10 +328,12 @@ test('категория из справочника сочетается с п�
   await expect(search).toHaveValue('аналитик');
   await expect(titles).toHaveText(['Аналитик платформы', 'Аналитик банка', 'Аналитик продукта']);
 
-  const education = categories.getByRole('button', { name: 'Образование', exact: true });
-  await education.click();
+  const finance = categories.getByRole('button', { name: 'Финансы', exact: true });
+  await search.fill('Кредиты не выдаём');
+  await search.press('Enter');
+  await finance.click();
   await page.getByRole('button', { name: 'Сбросить поиск и фильтры' }).click();
-  await expect(education).toHaveAttribute('aria-pressed', 'false');
+  await expect(finance).toHaveAttribute('aria-pressed', 'false');
   await expect(search).toBeEmpty();
   await expect(titles).toHaveCount(5);
 });
@@ -299,7 +341,7 @@ test('категория из справочника сочетается с п�
 test('при ошибке справочника каталог загружается, а категории можно запросить повторно', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 1, title: 'Аналитик', categories: ['Финансы'] }];
-  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: { data: [{ id: 2, name: 'Финансы' }] } }));
+  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: { data: [{ id: 2, name: 'Финансы', vacancy_count: 1 }] } }));
   await page.route('**/api/vacancy-categories', (route) => route.fulfill({ status: 500 }), { times: 1 });
   await page.goto('/');
 

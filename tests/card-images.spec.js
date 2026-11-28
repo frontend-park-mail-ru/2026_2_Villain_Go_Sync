@@ -83,7 +83,8 @@ test('при пагинации и поиске картинки запраши�
   await page.goto('/');
   await expect(page.locator('.vacancy-card__logo')).toHaveCount(6);
   expect(state.imageRequests).toEqual([]);
-  await page.getByRole('button', { name: 'Страница 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Показать ещё', exact: true }).click();
+  await expect(page.locator('.vacancy-card__logo')).toHaveCount(7);
   await expect(page.locator('.vacancy-card__logo img')).toHaveCSS('opacity', '1');
   expect(state.imageRequests).toHaveLength(1);
   await page.locator('#vacancies-query').fill('Без логотипа');
