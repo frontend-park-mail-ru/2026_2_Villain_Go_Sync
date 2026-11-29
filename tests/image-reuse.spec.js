@@ -25,7 +25,7 @@ async function setup(page, { count = 13, delayed = false, broken = false, missin
   }));
   await page.setViewportSize({ width: 1440, height: 1800 });
   await page.route('**/api/**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
+    const { pathname: path, searchParams } = new URL(route.request().url());
     if (path.endsWith('/avatar')) {
       state.requests.push(path);
       if (delayed) { await ready; }
@@ -34,7 +34,11 @@ async function setup(page, { count = 13, delayed = false, broken = false, missin
     let data = [];
     if (path === '/api/me') { data = { id: 5, role: 'employer' }; }
     if (path === '/api/employers/5') { data = { user_id: 5, company_name: 'Компания', description: '', website: '', logo_url: null }; }
-    if (path === '/api/employer/applications') { data = applicants; }
+    if (path === '/api/employer/applications') {
+      const query = (searchParams.get('query') ?? '').toLowerCase();
+      data = applicants.filter((item) => [item.first_name, item.last_name, item.vacancy_title, item.resume_title]
+        .some((label) => label.toLowerCase().includes(query)));
+    }
     return route.fulfill({ json: { data } });
   });
   return state;

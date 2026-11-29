@@ -24,7 +24,7 @@ const cardImages = new WeakMap<HTMLElement, Map<string, HTMLElement[]>>();
 
 /**
  * Собирает инициалы для заглушки вместо фото.
- * @param names Имя и фамилия или название компании.
+ * @param names Имя и фамилия.
  * @returns Инициалы первых двух слов.
  */
 export function getProfileInitials(...names: (string | null | undefined)[]): string {
@@ -34,6 +34,14 @@ export function getProfileInitials(...names: (string | null | undefined)[]): str
     .slice(0, 2)
     .map((word) => word[0].toUpperCase())
     .join('');
+}
+
+/**
+ * @param name Название компании.
+ * @returns Первый заглавный символ для заглушки логотипа.
+ */
+export function getCompanyInitial(name?: string | null): string {
+  return name?.trim().toUpperCase().match(/^./u)?.[0] ?? '';
 }
 
 /**

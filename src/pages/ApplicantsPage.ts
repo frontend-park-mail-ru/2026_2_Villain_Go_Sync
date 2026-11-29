@@ -9,6 +9,7 @@ import resultsTemplate from './ApplicantsResults.hbs';
 
 const SKELETON_COUNT = 3;
 const PAGE_SIZE = 12;
+const SEARCH_DELAY = 250;
 const STAGES = [
   { type: 'new', title: 'Новые' },
   { type: 'viewed', title: 'Рассмотрение', stage: 'reviewing' },
@@ -25,7 +26,12 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-
 export default class ApplicantsPage implements Page {
   #abortController = new AbortController();
   #applicants: Applicant[] | null = null;
+  #searchResults: Applicant[] | null = null;
+  #searchError = '';
+  #searchRequest?: AbortController;
+  #searchTimer?: number;
   #query = '';
+  #vacancy = 0;
   #view = 'board';
   #page = 1;
   #search!: HTMLFormElement;
@@ -47,15 +53,15 @@ export default class ApplicantsPage implements Page {
 
     this.#search.addEventListener('submit', (event) => {
       event.preventDefault();
-      this.#setQuery(this.#input.value);
+      this.#applyFilters(true);
     });
 
-    this.#search.addEventListener('input', () => this.#setQuery(this.#input.value));
+    this.#search.addEventListener('input', () => this.#applyFilters());
     this.#search.addEventListener('reset', (event) => {
       event.preventDefault();
       this.#input.value = '';
       for (const select of this.#search.querySelectorAll('select')) { select.selectedIndex = 0; }
-      this.#setQuery('');
+      this.#applyFilters(true);
     });
     for (const button of container.querySelectorAll<HTMLButtonElement>('[data-view]')) {
       button.addEventListener('click', () => {
@@ -70,13 +76,13 @@ export default class ApplicantsPage implements Page {
     }
 
     const openPreview = (id: number, nextStage?: string): void => {
-      const applicant = this.#applicants?.find((item) => item.application_id === id);
+      const applicant = (this.#searchResults ?? this.#applicants)?.find((item) => item.application_id === id);
       if (!applicant) { return; }
       const date = new Date(applicant.applied_at);
       openApplicantPreview(container, applicant, {
         date: Number.isNaN(date.getTime()) ? '' : dateFormat.format(date),
         status: applicationStatuses[applicant.status]?.label ?? 'Неизвестный статус',
-      }, this.#abortController.signal, () => this.#renderList(), nextStage);
+      }, this.#abortController.signal, () => this.#refreshStatus(applicant), nextStage);
     };
 
     let dragged: HTMLElement | null = null;
@@ -115,7 +121,8 @@ export default class ApplicantsPage implements Page {
       } else if (action === 'reset') {
         this.#search.reset();
       } else if (action === 'retry') {
-        this.#load();
+        if (this.#query) { void this.#loadSearch(); }
+        else { void this.#load(); }
       }
     });
 
@@ -127,6 +134,7 @@ export default class ApplicantsPage implements Page {
    */
   destroy(): void {
     this.#abortController.abort();
+    this.#cancelSearch();
   }
 
   /**
@@ -138,8 +146,7 @@ export default class ApplicantsPage implements Page {
     this.#applicants = null;
     this.#search.inert = true;
     this.#search.hidden = false;
-    this.#content.ariaBusy = 'true';
-    this.#loadingStatus.textContent = 'Загрузка откликов';
+    this.#setLoading('Загрузка откликов');
     this.#renderLoading();
 
     try {
@@ -154,8 +161,7 @@ export default class ApplicantsPage implements Page {
       return;
     } finally {
       this.#search.inert = false;
-      this.#content.ariaBusy = 'false';
-      this.#loadingStatus.textContent = '';
+      this.#setLoading();
     }
 
     if (signal.aborted) { return; }
@@ -165,6 +171,7 @@ export default class ApplicantsPage implements Page {
     for (const [id, title] of vacancies) { select.add(new Option(title, String(id))); }
     const initialVacancy = Number(new URLSearchParams(location.search).get('vacancy'));
     if (vacancies.has(initialVacancy)) { select.value = String(initialVacancy); }
+    this.#vacancy = Number(select.value);
     this.#renderList();
   }
 
@@ -181,13 +188,88 @@ export default class ApplicantsPage implements Page {
   }
 
   /**
-   * Запоминает поисковый запрос и показывает первую страницу результатов.
-   * @param query Текст запроса.
+   * Применяет фильтры и запускает поиск после паузы ввода.
+   * @param immediately Не ждать паузу при отправке формы.
    */
-  #setQuery(query: string): void {
-    this.#query = query.trim();
+  #applyFilters(immediately = false): void {
+    const query = this.#input.value.trim();
+    const vacancy = Number(new FormData(this.#search).get('vacancy'));
     this.#page = 1;
 
+    if (query !== this.#query || vacancy !== this.#vacancy) {
+      this.#query = query;
+      this.#vacancy = vacancy;
+      this.#cancelSearch();
+      this.#searchError = '';
+      if (query) {
+        if (immediately) { void this.#loadSearch(); }
+        else {
+          this.#setLoading('Поиск откликов');
+          this.#searchTimer = window.setTimeout(() => { void this.#loadSearch(); }, SEARCH_DELAY);
+        }
+        return;
+      }
+      this.#searchResults = null;
+      this.#setLoading();
+    }
+    if (immediately && this.#searchTimer !== undefined) {
+      void this.#loadSearch();
+    } else if (!this.#searchRequest && this.#searchTimer === undefined) {
+      this.#renderList();
+    }
+  }
+
+  /** Отменяет отложенный и выполняющийся запросы поиска. */
+  #cancelSearch(): void {
+    window.clearTimeout(this.#searchTimer);
+    this.#searchTimer = undefined;
+    this.#searchRequest?.abort();
+    this.#searchRequest = undefined;
+  }
+
+  /** Загружает найденные сервером отклики для текущего запроса и вакансии. */
+  async #loadSearch(): Promise<void> {
+    this.#cancelSearch();
+    this.#searchRequest = new AbortController();
+    const { signal } = this.#searchRequest;
+    this.#searchError = '';
+    this.#setLoading('Поиск откликов');
+    try {
+      const results = await getEmployerApplicants({ signal, query: this.#query, vacancyId: this.#vacancy });
+      if (signal.aborted) { return; }
+      this.#searchResults = results;
+      this.#page = 1;
+    } catch (error) {
+      if (!signal.aborted) { this.#searchError = (error as Error).message || 'Ошибка поиска'; }
+    } finally {
+      if (!signal.aborted) {
+        this.#searchRequest = undefined;
+        this.#renderList();
+        this.#setLoading();
+      }
+    }
+  }
+
+  /**
+   * Объявляет состояние загрузки списка.
+   * @param message Сообщение для скринридера.
+   */
+  #setLoading(message = ''): void {
+    this.#content.ariaBusy = String(Boolean(message));
+    this.#content.inert = Boolean(message);
+    this.#loadingStatus.textContent = message;
+  }
+
+  /**
+   * Отражает сохранённый этап в общем списке и поисковой выдаче.
+   * @param applicant Отклик с новым этапом.
+   */
+  #refreshStatus(applicant: Applicant): void {
+    for (const items of [this.#applicants, this.#searchResults]) {
+      const item = items?.find(({ application_id }) => application_id === applicant.application_id);
+      if (item && item !== applicant) { Object.assign(item, applicant); }
+    }
+    if (this.#searchRequest) { void this.#loadSearch(); }
     this.#renderList();
   }
 
@@ -195,18 +277,17 @@ export default class ApplicantsPage implements Page {
    * Рисует текущую страницу откликов, подходящих под запрос, или пустое состояние.
    */
   #renderList(): void {
-    const allApplicants = this.#applicants ?? [];
-    const query = this.#query.toLowerCase();
+    if (this.#searchError) {
+      this.#content.innerHTML = resultsTemplate({ error: this.#searchError });
+      return;
+    }
+    const allApplicants = this.#searchResults ?? this.#applicants ?? [];
     const data = new FormData(this.#search);
-    const vacancy = Number(data.get('vacancy'));
+    const vacancy = this.#vacancy;
     const days = Number(data.get('days'));
     const found = allApplicants.filter((applicant) =>
       (!vacancy || applicant.vacancy_id === vacancy) &&
-      (!days || Date.parse(applicant.applied_at) >= Date.now() - days * 86400000) &&
-      [applicant.first_name, applicant.last_name, applicant.resume_title, applicant.vacancy_title]
-        .join(' ')
-        .toLowerCase()
-        .includes(query),
+      (!days || Date.parse(applicant.applied_at) >= Date.now() - days * 86400000),
     );
     const pageCount = Math.ceil(found.length / PAGE_SIZE);
 
@@ -242,7 +323,7 @@ export default class ApplicantsPage implements Page {
         const cards = applicants.filter((item) => item.status.type === stage.type);
         return { ...stage, count: cards.length, cards };
       }),
-      hasQuery: Boolean(query || vacancy || days),
+      hasQuery: Boolean(this.#query || vacancy || days),
       pagination: this.#view === 'board' ? '' : renderPagination(this.#page, pageCount),
     });
     mountCardImages(this.#content);

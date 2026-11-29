@@ -3,7 +3,7 @@
     {{#if ../showFavorites}}<button type="button" class="favorite-toggle" data-favorite="{{id}}" aria-label="Сохранить в избранное" aria-pressed="{{favorite}}">{{#if favorite}}♥{{else}}♡{{/if}}</button>{{/if}}
     {{#if company}}
       <div class="vacancy-card__company">
-        <span class="vacancy-card__logo" data-image-url="{{logoUrl}}" aria-hidden="true">{{company}}</span>
+        <span class="vacancy-card__logo" data-image-url="{{logoUrl}}" aria-hidden="true">{{companyInitial}}</span>
         <span class="vacancy-card__company-name">{{company}}</span>
       </div>
     {{/if}}

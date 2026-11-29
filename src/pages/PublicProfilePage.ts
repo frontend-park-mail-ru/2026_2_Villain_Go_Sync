@@ -1,6 +1,6 @@
 import { ApiError, getEmployer, getSeeker, getVacancies, profileImageURL, type Employer, type Seeker, type UserRole } from '../api';
 import { experienceRecords, experienceSummary, preferredWork, seekerContacts } from '../components/career-view';
-import { getProfileInitials, mountImage } from '../components/profile-images';
+import { getCompanyInitial, getProfileInitials, mountImage } from '../components/profile-images';
 import { conditions, workLabel } from '../components/work-options';
 import { isProfileComplete } from '../profile-required';
 import { formatSalary } from '@hirenoon/format';
@@ -81,7 +81,7 @@ class PublicProfilePage implements Page {
     return {
       name: company.company_name,
       image: company.logo_url,
-      initials: getProfileInitials(company.company_name),
+      initials: getCompanyInitial(company.company_name),
       meta: [company.industry, company.main_city, company.team_size].filter(Boolean).join(' · '),
       contacts: [
         { label: 'Сайт', value: company.website, href: getWebsiteHref(company.website ?? '') },

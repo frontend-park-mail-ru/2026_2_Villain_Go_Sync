@@ -2,7 +2,7 @@ import { conditions, workLabel } from '../components/work-options';
 import { isFavorite, toggleFavorite } from '../components/favorites';
 import { getCurrentUser } from '../session';
 import { ListFilters } from '../components/ListFilters';
-import { mountCardImages } from '../components/profile-images';
+import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import { getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
 import { formatPublished, formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
@@ -233,6 +233,7 @@ export default class VacanciesPage implements Page {
         conditions: conditions(vacancy), tags: vacancy.categories, level: workLabel('experience_level', vacancy.experience_level), deadline: vacancy.apply_until,
         favorite: isFavorite(id),
         company,
+        companyInitial: getCompanyInitial(company),
         logoUrl,
         id,
         title,

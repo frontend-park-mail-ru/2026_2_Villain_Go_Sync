@@ -60,6 +60,7 @@ export interface Vacancy extends VacancyFields {
   categories?: string[];
   apply_until?: string | null;
   updated_at?: string;
+  version?: number;
   /** Идентификатор вакансии. */
   id: number;
   /** Идентификатор работодателя. */
@@ -605,11 +606,28 @@ export async function getVacanciesPage(
   return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
 }
 
+/** Отклик соискателя с данными на момент отправки и последним статусом. */
+export interface SeekerApplication {
+  id: number;
+  vacancy_id: number;
+  vacancy_version: number;
+  vacancy_title: string;
+  company_name: string;
+  resume_id: number | null;
+  resume_title: string;
+  cover_letter: string | null;
+  created_at: string;
+  status: string;
+  status_changed_at: string;
+  reason_code: string | null;
+  status_comment: string | null;
+}
+
 /**
  * @param signal Сигнал отмены загрузки.
- * @returns Отклики текущего соискателя с исходными идентификаторами вакансий и резюме.
+ * @returns Отклики текущего соискателя.
  */
-export async function getMyApplications(signal?: AbortSignal): Promise<{ vacancy_id: number; resume_id: number | null }[]> {
+export async function getMyApplications(signal?: AbortSignal): Promise<SeekerApplication[]> {
   return getList('/seeker/applications', signal);
 }
 
@@ -856,16 +874,19 @@ export interface Applicant {
 }
 
 /**
- * Загружает отклики на вакансию; доступно только её работодателю.
+ * Загружает отклики на вакансии текущего работодателя.
  * @param options Настройки запроса.
  * @param options.signal Сигнал для отмены запроса.
+ * @param options.query Поисковый запрос.
+ * @param options.vacancyId Ограничение одной вакансией.
  * @returns Отклики; пустой массив, если их нет.
  * @throws {ApiError} 403 — вакансия чужая; сервер недоступен или ответил ошибкой.
  */
 export async function getEmployerApplicants(
-  { signal }: { signal?: AbortSignal } = {},
+  { signal, query, vacancyId }: { signal?: AbortSignal; query?: string; vacancyId?: number } = {},
 ): Promise<Applicant[]> {
-  return getList('/employer/applications', signal);
+  const path = vacancyId ? `/vacancies/${vacancyId}/applicants` : '/employer/applications';
+  return getList(query ? `${path}?${new URLSearchParams({ query })}` : path, signal);
 }
 
 /**
