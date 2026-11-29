@@ -56,6 +56,12 @@
     &:hover {
       background: var(--color-surface-hover);
     }
+
+    &_danger {
+      border-color: currentColor;
+      color: var(--color-primary);
+      font-weight: 600;
+    }
   }
 
   &_icon {
