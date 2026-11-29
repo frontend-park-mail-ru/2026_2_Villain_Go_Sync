@@ -40,7 +40,7 @@ for (const role of ['seeker', 'employer']) {
       await page.goto('/profile/edit');
       const existing = kind === 'valid' || kind === 'empty-name';
       await expect(page.locator(role === 'seeker' ? '[name=firstName]' : '[name=companyName]')).toHaveValue(existing ? profile[name] : '');
-      await expect(page.locator('#profile-image-message')).toContainText(existing ? 'Изображение сохраняется сразу.' : 'Изображение сохранится вместе с профилем.');
+      await expect(page.locator('#profile-image-message')).toContainText('Изображение сохранится вместе с профилем.');
       if (kind === 'empty-name' && role === 'seeker') {
         await expect(page.locator('[name=lastName]')).toHaveValue('Петров');
       }

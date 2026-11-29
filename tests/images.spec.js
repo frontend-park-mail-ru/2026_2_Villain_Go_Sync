@@ -1,73 +1,180 @@
 import { test, expect } from '@playwright/test';
+import { saveEditor } from './editor-steps.js';
 
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const original = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const replacement = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC', 'base64');
+const file = { name: 'image.png', mimeType: 'image/png', buffer: replacement };
+
+/**
+ * Настраивает существующий профиль с изображением и записывает запросы на изменение.
+ * @param {import('@playwright/test').Page} page Страница браузера.
+ * @param {string} role Роль владельца.
+ * @returns {Promise<object>} Состояние ответов API.
+ */
+async function setup(page, role) {
+  const field = role === 'seeker' ? 'avatar' : 'logo';
+  const collection = role === 'seeker' ? 'seekers' : 'employers';
+  const profilePath = `/api/${collection}/5`;
+  const imagePath = `${profilePath}/${field}`;
+  const state = { image: original, failImage: false, writes: [] };
+  await page.context().addCookies([{ name: 'csrf_token', value: 'image-token', url: 'http://localhost:8001' }]);
+  await page.route('**/api/**', (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (method !== 'GET' && method !== 'OPTIONS') { state.writes.push({ path, method }); }
+    if (path === '/api/me') { return route.fulfill({ json: { data: { id: 5, role } } }); }
+    if (path === `/api/me/${field}`) {
+      expect(request.headers()['x-csrf-token']).toBe('image-token');
+      if (method === 'PUT') {
+        expect(request.headers()['content-type']).toContain('multipart/form-data; boundary=');
+        expect(request.postData()).toContain(`name="${field}"; filename="image.png"`);
+      }
+      if (state.failImage) { return route.fulfill({ status: 500, json: { error: 'failed' } }); }
+      if (method === 'DELETE' && !state.image) { return route.fulfill({ status: 404, json: { error: 'not found' } }); }
+      state.image = method === 'PUT' ? replacement : null;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === imagePath) {
+      return route.fulfill(state.image
+        ? { contentType: 'image/png', headers: { 'cache-control': 'public, max-age=3600' }, body: state.image }
+        : { status: 404 });
+    }
+    if (path === profilePath) {
+      return route.fulfill({ json: { data: {
+        user_id: 5, first_name: 'Иван', last_name: 'Петров', company_name: 'Компания',
+        [`${field}_url`]: state.image ? imagePath : null,
+      } } });
+    }
+    return route.fulfill({ json: { data: [] } });
+  });
+  return state;
+}
 
 for (const role of ['seeker', 'employer']) {
-  test(`загрузка, проверка формата и удаление изображения: ${role}`, async ({ page, context }) => {
-    let uploaded = false;
-    let mutations = 0;
-    const field = role === 'seeker' ? 'avatar' : 'logo';
-    await context.addCookies([{ name: 'csrf_token', value: 'image-token', url: 'http://localhost:8001' }]);
-    await page.route('**/api/**', async (route) => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname;
-      if (request.method() === 'GET' && (path.endsWith('/avatar') || path.endsWith('/logo'))) {
-        return route.fulfill(uploaded ? { contentType: 'image/png', body: png } : { status: 404 });
-      }
-      if (path === `/api/me/${field}`) {
-        mutations++;
-        expect(request.headers()['x-csrf-token']).toBe('image-token');
-        uploaded = request.method() === 'PUT';
-        if (uploaded) {
-          expect(request.headers()['content-type']).toContain('multipart/form-data; boundary=');
-          expect(request.postData()).toContain(`name="${field}"`);
-        }
-        return route.fulfill({ status: 204 });
-      }
-      if (path === '/api/me') {
-        return route.fulfill({ json: { data: { id: 5, role } } });
-      }
-      return route.fulfill({ json: { data: {
-        user_id: 5, first_name: 'Иван', last_name: '', phone: '', description: '', company_name: 'Компания', website: '',
-        [`${field}_url`]: uploaded ? `/api/${role === 'seeker' ? 'seekers' : 'employers'}/5/${field}` : null,
-      } } });
-    });
-    await page.goto('/profile/edit');
-    const input = page.locator('input[type="file"]');
-    const image = page.locator('.profile-image img');
-    await input.setInputFiles({ name: 'wrong.txt', mimeType: 'text/plain', buffer: Buffer.from('text') });
-    await expect(page.getByText('Выберите PNG, JPEG или WebP размером от 1 байта до 10 МБ')).toBeVisible();
-    expect(mutations).toBe(0);
+  const path = role === 'seeker' ? '/api/me/avatar' : '/api/me/logo';
+  const initial = role === 'seeker' ? 'ИП' : 'К';
 
-    const upload = Promise.withResolvers();
-    await page.route(`**/api/me/${field}`, async (route) => {
-      await upload.promise;
+  test(`замена изображения отменяется вместе с редактированием: ${role}`, async ({ page }) => {
+    const state = await setup(page, role);
+    const loadHeader = Promise.withResolvers();
+    const collection = role === 'seeker' ? 'seekers' : 'employers';
+    await page.route(`**/api/${collection}/5`, async (route) => {
+      await loadHeader.promise;
       await route.fallback();
     }, { times: 1 });
-    const file = { name: 'image.png', mimeType: 'image/png', buffer: png };
+    const avatar = page.locator('.header__avatar');
+    const header = avatar.locator('img');
+    const image = page.locator('.profile-image img');
+    const preview = `data:image/png;base64,${replacement.toString('base64')}`;
     try {
-      await input.setInputFiles(file);
-      await expect(image).toHaveAttribute('src', `data:image/png;base64,${png.toString('base64')}`);
-      await expect(image).toBeVisible();
-      await expect(page.getByText('Сохранение…', { exact: true })).toBeVisible();
+      await page.goto('/profile/edit');
+      await expect(image).toHaveJSProperty('naturalWidth', 1);
+      await page.locator('#profile-image').setInputFiles(file);
+      await expect(image).toHaveAttribute('src', preview);
+      await expect(header).toHaveAttribute('src', preview);
+      await expect(header).toHaveCSS('opacity', '1');
     } finally {
-      upload.resolve();
+      loadHeader.resolve();
     }
-    await expect(page.getByText('Изображение сохранено.')).toBeVisible();
-    await expect(page.locator('.header__avatar img')).toHaveCSS('opacity', '1');
+    await expect(avatar).toHaveAttribute('data-initials', initial);
+    await expect(header).toHaveAttribute('src', preview);
+    expect(state.writes).toEqual([]);
 
-    const savedSrc = await image.getAttribute('src');
-    await page.route(`**/api/me/${field}`, (route) => route.fulfill({ status: 500 }), { times: 1 });
+    await page.locator('[data-action=cancel]').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Остаться' }).click();
+    await expect(image).toHaveJSProperty('naturalWidth', 2);
+    await expect(header).toHaveAttribute('src', preview);
+    await page.locator('[data-action=cancel]').click();
+    await dialog.getByRole('button', { name: 'Отменить', exact: true }).click();
+    await expect(page).toHaveURL('/profile');
+    await expect(header).toHaveJSProperty('naturalWidth', 1);
+    await page.reload();
+    await expect(page.locator('.profile__avatar img')).toHaveJSProperty('naturalWidth', 1);
+    await expect(header).toHaveJSProperty('naturalWidth', 1);
+    expect(state.writes).toEqual([]);
+  });
+
+  test(`проверка, сохранение и повтор загрузки изображения: ${role}`, async ({ page }) => {
+    const state = await setup(page, role);
+    await page.goto('/profile/edit');
+    const input = page.locator('#profile-image');
+    const image = page.locator('.profile-image img');
+    const header = page.locator('.header__avatar img');
+    const message = page.locator('#profile-image-message');
+    await input.setInputFiles({ name: 'wrong.txt', mimeType: 'text/plain', buffer: Buffer.from('text') });
+    await expect(message).toContainText('Выберите PNG, JPEG или WebP');
+    await input.setInputFiles({ ...file, buffer: Buffer.from('broken PNG') });
+    await expect(message).toContainText('Не удалось открыть изображение');
+    await expect(image).toHaveJSProperty('naturalWidth', 1);
+    await expect(header).toHaveJSProperty('naturalWidth', 1);
     await input.setInputFiles(file);
-    await expect(page.getByText('Не удалось сохранить изображение. Попробуйте ещё раз')).toBeVisible();
-    await expect(image).toHaveAttribute('src', savedSrc);
-    await expect(image).toBeVisible();
+    await expect(image).toHaveJSProperty('naturalWidth', 2);
+    expect(state.writes).toEqual([]);
 
-    await page.getByRole('button', { name: 'Удалить изображение' }).click();
-    await expect(page.getByText('Изображение удалено.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Удалить изображение' })).toBeHidden();
-    await expect(page.locator('.header__avatar img')).toHaveCount(0);
-    await expect(page.locator('.header__avatar')).toHaveText(role === 'seeker' ? 'И' : 'К');
-    expect(mutations).toBe(2);
+    state.failImage = true;
+    await saveEditor(page);
+    await expect(message).toContainText('изображение загрузить не удалось');
+    await expect(page).toHaveURL('/profile/edit');
+    await expect(image).toHaveJSProperty('naturalWidth', 2);
+    await expect(header).toHaveAttribute('src', /^data:image\/png;base64,/);
+    expect(state.image).toBe(original);
+    expect(state.writes).toEqual([{ path, method: 'PUT' }]);
+
+    state.failImage = false;
+    await saveEditor(page);
+    await expect(page).toHaveURL('/profile');
+    const profile = page.locator('.profile__avatar img');
+    await expect(profile).toHaveJSProperty('naturalWidth', 2);
+    await expect(header).toHaveJSProperty('naturalWidth', 2);
+    const savedSrc = await profile.getAttribute('src');
+    await expect(header).toHaveAttribute('src', savedSrc);
+    await page.reload();
+    await expect(profile).toHaveJSProperty('naturalWidth', 2);
+    await expect(header).toHaveJSProperty('naturalWidth', 2);
+    await expect(profile).toHaveAttribute('src', savedSrc);
+    await page.locator('#page a[href="/profile/edit"]').click();
+    await expect(image).toHaveJSProperty('naturalWidth', 2);
+    expect(state.writes).toEqual([{ path, method: 'PUT' }, { path, method: 'PUT' }]);
+  });
+
+  test(`удаление изображения можно отменить или сохранить: ${role}`, async ({ page }) => {
+    const state = await setup(page, role);
+    await page.goto('/profile/edit');
+    const image = page.locator('.profile-image img');
+    const avatar = page.locator('.header__avatar');
+    const remove = page.getByRole('button', { name: 'Удалить изображение' });
+    await remove.click();
+    await expect(image).toBeHidden();
+    await expect(avatar.locator('img')).toHaveCount(0);
+    await expect(avatar).toHaveText(initial);
+    await page.getByRole('button', { name: 'Отменить изменение изображения' }).click();
+    await expect(image).toBeVisible();
+    await expect(avatar.locator('img')).toHaveJSProperty('naturalWidth', 1);
+    await remove.click();
+    await page.locator('.header__logo').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Отменить', exact: true }).click();
+    await expect(page).toHaveURL('/');
+    await expect(avatar.locator('img')).toHaveJSProperty('naturalWidth', 1);
+    expect(state.writes).toEqual([]);
+
+    await page.goto('/profile/edit');
+    await expect(image).toHaveJSProperty('naturalWidth', 1);
+    await remove.click();
+    state.failImage = true;
+    await saveEditor(page);
+    await expect(page.locator('#profile-image-message')).toContainText('изображение удалить не удалось');
+    await expect(image).toBeHidden();
+    await expect(avatar.locator('img')).toHaveCount(0);
+    expect(state.image).toBe(original);
+
+    state.failImage = false;
+    await saveEditor(page);
+    await expect(page).toHaveURL('/profile');
+    await expect(page.locator('.profile__avatar img, .header__avatar img')).toHaveCount(0);
+    await expect(page.locator('.profile__avatar')).toHaveText(initial);
+    await expect(page.locator('.header__avatar')).toHaveText(initial);
+    expect(state.writes).toEqual([{ path, method: 'DELETE' }, { path, method: 'DELETE' }]);
   });
 }

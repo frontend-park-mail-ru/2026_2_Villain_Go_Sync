@@ -1,8 +1,7 @@
-import { API_URL } from '../config';
 import type { UserRole } from '../api';
 import { profileImageURL } from '../api';
 
-/** Обновление изображения или инициалов собственного профиля. */
+/** Обновление изображения, предпросмотра или инициалов собственного профиля. */
 type ProfileAvatarChange = {
   /** Владелец профиля. */
   id: number;
@@ -11,6 +10,9 @@ type ProfileAvatarChange = {
 } & ({
   /** Абсолютный адрес или пустая строка после удаления. */
   url: string;
+} | {
+  /** Адрес предпросмотра, пустая строка при удалении или null при отмене изменения. */
+  previewUrl: string | null;
 } | {
   /** Инициалы из сохранённого имени или названия компании. */
   initials: string;
@@ -39,13 +41,17 @@ export function getProfileInitials(...names: (string | null | undefined)[]): str
  * @param file Выбранный файл.
  * @returns Data URL изображения в Base64.
  */
-export function readProfileImagePreview(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
+export async function readProfileImagePreview(file: File): Promise<string> {
+  const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return url;
 }
 
 /**
@@ -57,22 +63,11 @@ export function onProfileAvatarChange(listener: (change: ProfileAvatarChange) =>
 }
 
 /**
- * Сообщает об изменении изображения или инициалов после сохранения.
+ * Сообщает о предпросмотре или о сохранении изображения и инициалов.
  * @param change Новые данные аватарки владельца.
  */
 export function notifyProfileAvatarChange(change: ProfileAvatarChange): void {
   for (const listener of listeners) { listener(change); }
-}
-
-/**
- * Собирает адрес публичного изображения из идентификатора пользователя.
- * @param id Идентификатор владельца.
- * @param role Роль владельца.
- * @returns Адрес API или пустая строка при некорректном идентификаторе.
- */
-export function publicProfileImage(id: number, role: UserRole): string {
-  if (!Number.isSafeInteger(id) || id <= 0) { return ''; }
-  return `${API_URL}/${role === 'employer' ? 'employers' : 'seekers'}/${id}/${role === 'employer' ? 'logo' : 'avatar'}`;
 }
 
 /**

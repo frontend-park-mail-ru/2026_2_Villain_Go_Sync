@@ -374,8 +374,23 @@ export function onlineConfRequest(method: string, path: string, body?: unknown, 
   return request(method, `/onlineconf/admin${path}`, { body, signal, normalizeText: false, baseURL: '/api' });
 }
 
+const PROFILE_IMAGE_REVISION_KEY = 'hirenoon:profile-image-revision';
+
 /**
- * Возвращает адрес изображения только с сервера API.
+ * Восстанавливает адрес последнего изменённого изображения после перезагрузки вкладки.
+ * @returns Адрес с версией изображения, если он доступен.
+ */
+function readUpdatedProfileImageURL(): URL | null {
+  try {
+    const url = sessionStorage.getItem(PROFILE_IMAGE_REVISION_KEY);
+    return url ? new URL(url) : null;
+  } catch { return null; }
+}
+
+let updatedProfileImageURL = readUpdatedProfileImageURL();
+
+/**
+ * Возвращает адрес изображения только с сервера API, учитывая его локальное обновление.
  * @param path Путь из ответа профиля.
  * @returns Абсолютный адрес или пустая строка.
  */
@@ -384,24 +399,46 @@ export function profileImageURL(path?: string | null): string {
   try {
     const base = new URL(API_URL, window.location.origin);
     const url = new URL(path, base);
-    return url.origin === base.origin && /^https?:$/.test(url.protocol) ? url.href : '';
+    if (url.origin !== base.origin || !/^https?:$/.test(url.protocol)) { return ''; }
+    if (updatedProfileImageURL?.origin === url.origin && updatedProfileImageURL.pathname === url.pathname) {
+      const revision = updatedProfileImageURL.searchParams.get('image_revision');
+      if (revision) { url.searchParams.set('image_revision', revision); }
+    }
+    return url.href;
   } catch { return ''; }
 }
 
 /**
  * Загружает или удаляет изображение собственного профиля.
- * @param role Роль владельца.
+ * @param user Владелец изображения.
+ * @param user.id Идентификатор владельца.
+ * @param user.role Роль владельца.
  * @param file Изображение; `null` для удаления.
+ * @param signal Сигнал ухода со страницы.
+ * @returns Адрес новой версии изображения или пустая строка после удаления.
  */
-export async function saveProfileImage(role: UserRole, file: File | null): Promise<void> {
-  const field = role === 'employer' ? 'logo' : 'avatar';
+export async function saveProfileImage({ id, role }: { id: number; role: UserRole }, file: File | null, signal: AbortSignal): Promise<string> {
+  const isCompany = role === 'employer';
+  const field = isCompany ? 'logo' : 'avatar';
   if (file) {
     const body = new FormData();
     body.append(field, file);
-    await request('PUT', `/me/${field}`, { body });
+    await request('PUT', `/me/${field}`, { body, signal });
   } else {
-    await request('DELETE', `/me/${field}`);
+    try {
+      await request('DELETE', `/me/${field}`, { signal });
+    } catch (error) {
+      // Повторное удаление может вернуть 404 после уже выполненного запроса.
+      if (!(error instanceof ApiError && error.status === 404)) { throw error; }
+    }
   }
+
+  const collection = isCompany ? 'employers' : 'seekers';
+  const url = new URL(`${API_URL}/${collection}/${id}/${field}`, window.location.origin);
+  url.searchParams.set('image_revision', String(Date.now()));
+  updatedProfileImageURL = url;
+  try { sessionStorage.setItem(PROFILE_IMAGE_REVISION_KEY, url.href); } catch { /* Версия доступна до перезагрузки. */ }
+  return file ? url.href : '';
 }
 
 /**
@@ -751,19 +788,21 @@ export async function getSeeker(id: number, { signal }: { signal?: AbortSignal }
 /**
  * Сохраняет профиль вошедшего соискателя; если его ещё нет, бэкенд его создаёт.
  * @param profile Поля профиля.
+ * @param signal Сигнал ухода со страницы.
  * @throws {ApiError} 403 — пользователь не соискатель, 422 — нет имени; сервер ответил ошибкой.
  */
-export async function saveSeekerProfile(profile: Seeker): Promise<void> {
-  await request('PUT', '/profile/seeker', { body: profile });
+export async function saveSeekerProfile(profile: Seeker, signal: AbortSignal): Promise<void> {
+  await request('PUT', '/profile/seeker', { body: profile, signal });
 }
 
 /**
  * Сохраняет профиль компании вошедшего работодателя; если его ещё нет, бэкенд его создаёт.
  * @param profile Поля профиля.
+ * @param signal Сигнал ухода со страницы.
  * @throws {ApiError} 403 — пользователь не работодатель, 422 — нет названия; сервер ответил ошибкой.
  */
-export async function saveEmployerProfile(profile: Employer): Promise<void> {
-  await request('PUT', '/profile/employer', { body: profile });
+export async function saveEmployerProfile(profile: Employer, signal: AbortSignal): Promise<void> {
+  await request('PUT', '/profile/employer', { body: profile, signal });
 }
 
 /**

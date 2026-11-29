@@ -55,6 +55,7 @@ for (const role of ['seeker', 'employer']) {
     await page.locator('input[type=file]').setInputFiles({ name: 'first.png', mimeType: 'image/png', buffer: png });
     await expect(page.locator('.profile-image img')).toBeVisible();
     await expect(page.locator('.profile-image img')).toHaveAttribute('src', `data:image/png;base64,${png.toString('base64')}`);
+    await expect(page.locator('.header__avatar img')).toHaveAttribute('src', /^data:image\/png;base64,/);
     expect(state.writes).toEqual([]);
     await saveEditor(page);
     await expect(page.locator(`[name=${required}]`)).toHaveAttribute('aria-invalid', 'true');
@@ -81,7 +82,7 @@ for (const role of ['seeker', 'employer']) {
     state.failImage = false;
     await saveEditor(page);
     await expect(page).toHaveURL('/profile');
-    expect(state.writes).toEqual(['profile', 'image', 'profile', 'image']);
+    expect(state.writes).toEqual(['profile', 'image', 'image']);
   });
 
   test(`первый профиль ${role}: ошибка профиля не запускает загрузку файла`, async ({ page }) => {
@@ -111,6 +112,7 @@ for (const role of ['seeker', 'employer']) {
     await expect(page.locator('.profile-image img')).toBeVisible();
     await page.getByRole('button', { name: 'Удалить изображение' }).click();
     await expect(page.locator('.profile-image img')).toBeHidden();
+    await expect(page.locator('.header__avatar img')).toHaveCount(0);
     expect(state.writes).toEqual([]);
     await page.locator('[data-action=cancel]').click();
     await expect(page).toHaveURL('/profile');
