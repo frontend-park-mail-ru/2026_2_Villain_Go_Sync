@@ -36,7 +36,8 @@
   <section class="form-page">
     <h1 class="form-page__title">{{heading}}</h1>
 
-    <form class="edit-form editor" novalidate>
+    <form class="edit-form editor vacancy-form" novalidate>
+      {{#unless isEdit}}<p class="editor__hint" data-vacancy-creation-notice role="status" hidden></p>{{/unless}}
       <p class="editor__instructions" data-instructions></p>
       <nav class="editor__steps" aria-label="Этапы заполнения">
         <button type="button" data-step>
@@ -75,10 +76,14 @@
               <p class="field__message" id="vacancy-title-message"></p>
             </div>
 
-            <label class="field">Направления и теги вакансии (до пяти)
-              <select class="field__input" data-category-select multiple disabled></select>
-              <span class="field__message" data-category-hint></span>
-            </label>
+            <fieldset class="vacancy-form__categories" aria-describedby="vacancy-category-hint">
+              <legend class="field__label">Направления и теги вакансии</legend>
+              <p class="vacancy-form__category-hint" id="vacancy-category-hint" data-category-hint role="status">Загрузка направлений…</p>
+              <details class="vacancy-form__category-picker" data-category-picker hidden>
+                <summary class="vacancy-form__category-trigger">Выберите направления</summary>
+                <div class="vacancy-form__category-options" data-category-options></div>
+              </details>
+            </fieldset>
             <input type="hidden" data-extra="ids" name="category_ids" disabled>
             <p class="editor__hint">Компания и логотип подставляются из профиля работодателя.</p>
           </section>
@@ -170,15 +175,15 @@
             </div>
 
             <label class="field">Обязанности *
-              <textarea class="field__input" name="responsibilities" data-extra required></textarea>
+              <textarea class="field__input field__textarea" name="responsibilities" data-extra required></textarea>
               <span class="field__message" aria-live="polite"></span>
             </label>
             <label class="field">Требования *
-              <textarea class="field__input" name="requirements" data-extra required></textarea>
+              <textarea class="field__input field__textarea" name="requirements" data-extra required></textarea>
               <span class="field__message" aria-live="polite"></span>
             </label>
             <label class="field">Условия и преимущества
-              <textarea class="field__input" name="offer" data-extra></textarea>
+              <textarea class="field__input field__textarea" name="offer" data-extra></textarea>
               <span class="field__message" aria-live="polite"></span>
             </label>
           </section>

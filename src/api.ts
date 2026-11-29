@@ -258,6 +258,9 @@ function refreshSession(): Promise<boolean> {
  * @param options.signal Сигнал для отмены запроса.
  * @param options.canRefresh Можно ли продлить сессию и повторить запрос при 401.
  * @param options.canRetryCsrf Можно ли обновить CSRF-cookie после отказа проверки токена.
+ * @param options.normalizeText Нужно ли декодировать HTML-сущности в текстовых полях.
+ * @param options.baseURL Базовый URL сервиса. Сессия продлевается через продуктовый API.
+ * @param options.cache Правила браузерного кеширования запроса.
  * @returns Содержимое поля `data` из ответа или `null`, если его нет.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
@@ -269,9 +272,12 @@ async function request(
     signal,
     canRefresh = !NO_REFRESH_PATHS.includes(path),
     canRetryCsrf = true,
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean } = {},
+    normalizeText = true,
+    baseURL = API_URL,
+    cache,
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache } = {},
 ): Promise<unknown> {
-  const init: RequestInit = { method, credentials: 'include', signal };
+  const init: RequestInit = { method, credentials: 'include', signal, cache };
   const headers = new Headers();
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !CSRF_EXEMPT_PATHS.includes(path)) {
@@ -297,7 +303,7 @@ async function request(
   let data: unknown;
 
   try {
-    response = await fetch(`${API_URL}${path}`, init);
+    response = await fetch(`${baseURL}${path}`, init);
     data = await readBody(response);
   } catch (error) {
     if (signal?.aborted) {
@@ -307,9 +313,12 @@ async function request(
     throw new ApiError(0);
   }
 
+  signal?.throwIfAborted();
   if (response.status === 401 && canRefresh) {
-    if (await refreshSession()) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf });
+    const refreshed = await refreshSession();
+    signal?.throwIfAborted();
+    if (refreshed) {
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache });
     }
 
     // Продлить не получилось — сессия закончилась, страницы для вошедших больше недоступны.
@@ -318,8 +327,10 @@ async function request(
 
   // CSRF проверяется до обработчика: отклонённый запрос ещё не изменил данные.
   if (response.status === 403 && canRetryCsrf && CSRF_ERRORS.has(String(getField(data, 'error')))) {
-    if (await refreshSession()) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false });
+    const refreshed = await refreshSession();
+    signal?.throwIfAborted();
+    if (refreshed) {
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache });
     }
     setCurrentUser(null);
   }
@@ -329,7 +340,38 @@ async function request(
     throw new ApiError(response.status, getField(data, 'error') ?? data);
   }
 
-  return normalizeAPIText(getField(data, 'data') ?? null);
+  const payload = getField(data, 'data') ?? null;
+  return normalizeText ? normalizeAPIText(payload) : payload;
+}
+
+/**
+ * Загружает настройки продукта для текущей сессии.
+ * @param signal Сигнал смены сессии или таймаута.
+ * @returns Поле data из ответа бэкенда.
+ */
+export function getRuntimeConfig(signal: AbortSignal): Promise<unknown> {
+  return request('GET', '/runtime-config', { signal, cache: 'no-store' });
+}
+
+/**
+ * Отличает выключенную функцию от остальных отказов в доступе.
+ * @param error Ошибка запроса.
+ * @returns Отказал ли backend из-за флага.
+ */
+export function isFeatureDisabledError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.body === 'feature disabled';
+}
+
+/**
+ * Отправляет запрос к административному API OnlineConf на текущем домене.
+ * @param method HTTP-метод.
+ * @param path Путь после /api/onlineconf/admin.
+ * @param body Тело запроса для записи.
+ * @param signal Сигнал отмены запроса.
+ * @returns Поле data ответа.
+ */
+export function onlineConfRequest(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
+  return request(method, `/onlineconf/admin${path}`, { body, signal, normalizeText: false, baseURL: '/api' });
 }
 
 /**
@@ -459,6 +501,24 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
+interface ListPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/**
+ * @param data Данные страницы из API.
+ * @returns Записи и курсор, выданный сервером.
+ */
+function readListPage<T>(data: unknown): ListPage<T> {
+  const items = getField(data, 'items');
+  const nextCursor = getField(getField(data, 'pagination'), 'next_cursor');
+  if (!Array.isArray(items) || (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor))) {
+    throw new ApiError(500, data);
+  }
+  return { items, nextCursor };
+}
+
 /**
  * Получает страницы по непрозрачному курсору до конца выдачи для локального поиска и фильтрации.
  * @param path Путь списка, включая фильтры API.
@@ -472,12 +532,10 @@ async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   for (;;) {
     const data = await request('GET', url, { signal });
     if (data === null || Array.isArray(data)) { return records.concat(data ?? []); }
-    const items = getField(data, 'items');
-    const next = getField(getField(data, 'pagination'), 'next_cursor');
-    if (!Array.isArray(items)) { throw new ApiError(500, data); }
+    const { items, nextCursor: next } = readListPage<T>(data);
     records.push(...items);
     if (next === null) { return records; }
-    if (typeof next !== 'string' || !next || seen.has(next)) { throw new ApiError(500, data); }
+    if (seen.has(next)) { throw new ApiError(500, data); }
     seen.add(next);
     url = path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ cursor: next, limit: '100' });
   }
@@ -487,8 +545,27 @@ async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
  * @param signal Сигнал отмены загрузки.
  * @returns Справочник направлений вакансий.
  */
-export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: number; name: string }[]> {
+export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: number; name: string; vacancy_count: number }[]> {
   return getList('/vacancy-categories', signal);
+}
+
+/**
+ * @param filters Поисковый запрос и фильтры каталога.
+ * @param options Настройки запроса страницы.
+ * @param options.limit Размер страницы.
+ * @param options.cursor Курсор из предыдущего ответа сервера.
+ * @param options.signal Сигнал отмены запроса.
+ * @returns Страница каталога или список от API без курсорной пагинации.
+ */
+export async function getVacanciesPage(
+  filters: URLSearchParams,
+  { limit, cursor, signal }: { limit: number; cursor?: string; signal?: AbortSignal },
+): Promise<ListPage<Vacancy> | Vacancy[]> {
+  const params = new URLSearchParams(filters);
+  params.set('limit', String(limit));
+  if (cursor) { params.set('cursor', cursor); }
+  const data = await request('GET', `/vacancies?${params}`, { signal });
+  return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
 }
 
 /**

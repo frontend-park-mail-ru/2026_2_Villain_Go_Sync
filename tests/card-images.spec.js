@@ -59,10 +59,16 @@ for (const path of ['/', '/applicants']) {
       if (kind === 'present') {
         await expect(container.locator('img')).toHaveCSS('opacity', '1');
         await expect(container.locator('img')).toHaveAttribute('loading', 'lazy');
+        if (!applicant) { await expect(container).toHaveCSS('background-color', 'rgb(249, 234, 226)'); }
       } else {
         if (kind === 'broken') { await expect.poll(() => state.imageRequests.length).toBe(1); }
         await expect(container.locator('img')).toHaveCount(0);
         await expect(container).toHaveText(applicant ? 'ИП' : 'Ко');
+        if (!applicant) {
+          await expect(container).toHaveCSS('background-color', 'rgb(193, 74, 59)');
+          await expect(container).toHaveCSS('color', 'rgb(255, 249, 247)');
+          await expect(container).toHaveCSS('font-weight', '600');
+        }
       }
       expect(state.imageRequests).toEqual(['present', 'broken'].includes(kind)
         ? [{ method: 'GET', path: applicant ? '/api/seekers/6/avatar?v=2&size=small' : '/api/employers/5/logo?v=2&size=small' }] : []);
@@ -83,7 +89,8 @@ test('при пагинации и поиске картинки запраши�
   await page.goto('/');
   await expect(page.locator('.vacancy-card__logo')).toHaveCount(6);
   expect(state.imageRequests).toEqual([]);
-  await page.getByRole('button', { name: 'Страница 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Показать ещё', exact: true }).click();
+  await expect(page.locator('.vacancy-card__logo')).toHaveCount(7);
   await expect(page.locator('.vacancy-card__logo img')).toHaveCSS('opacity', '1');
   expect(state.imageRequests).toHaveLength(1);
   await page.locator('#vacancies-query').fill('Без логотипа');
