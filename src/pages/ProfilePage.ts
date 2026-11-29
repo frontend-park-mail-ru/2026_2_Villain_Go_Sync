@@ -1,7 +1,7 @@
 import { recordText, workLabel } from '../components/work-options';
 import jobsTemplate from './ProfileJobs.hbs';
 import { formatSalary } from '@hirenoon/format';
-import { getProfileInitials, mountImage } from '../components/profile-images';
+import { getCompanyInitial, getProfileInitials, mountImage } from '../components/profile-images';
 import { ApiError, getEmployerVacancies, profileImageURL, getEmployer, getSeeker, type Employer, type Seeker } from '../api';
 import type { Page } from '../router';
 import { getCurrentUser } from '../session';
@@ -143,7 +143,7 @@ export default class ProfilePage implements Page {
       const { company_name: companyName, website, description } = profile as Employer;
 
       return {
-        initials: getProfileInitials(companyName),
+        initials: getCompanyInitial(companyName),
         name: { label: 'Название компании', value: companyName },
         contact: { label: 'Сайт', value: website, href: getWebsiteHref(website) },
         about: { title: 'О компании', text: description },

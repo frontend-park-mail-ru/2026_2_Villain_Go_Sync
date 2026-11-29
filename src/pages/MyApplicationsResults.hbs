@@ -1,0 +1,47 @@
+{{#if loading}}
+  <p class="my-applications__count" role="status">Загрузка откликов…</p>
+{{else if error}}
+  <div class="empty-state" role="alert">
+    <h2 class="empty-state__title">Не удалось загрузить отклики</h2>
+    <button class="button button_secondary" type="button" data-action="retry">Повторить</button>
+  </div>
+{{else if empty}}
+  <div class="empty-state my-applications__empty">
+    <span class="my-applications__empty-icon" aria-hidden="true"><span>✉️</span></span>
+    <h2 class="empty-state__title">Вы ещё не откликались на вакансии</h2>
+    <p class="empty-state__text">Найдите подходящую вакансию и отправьте резюме. Здесь появится ваш отклик, его статус и история рассмотрения.</p>
+    <a class="button button_secondary my-applications__empty-link" href="/">Найти вакансии</a>
+  </div>
+{{else}}
+  <div class="my-applications__result-heading">
+    <p class="my-applications__count" role="status">{{countLabel}}</p>
+    {{#if applications}}<p class="my-applications__order">Сначала недавние</p>{{/if}}
+  </div>
+  {{#if applications}}
+    <div class="card-grid">
+      {{#each applications}}
+        <article class="vacancy-card my-applications__card">
+          <header class="my-applications__card-header">
+            <div class="my-applications__company">
+              <span class="my-applications__initials" data-vacancy-logo="{{vacancy_id}}" data-image-url="{{logoUrl}}" aria-hidden="true">{{companyInitial}}</span>
+              <span>{{company_name}}</span>
+            </div>
+            <span class="my-application-status my-application-status_{{status.type}}">{{status.label}}</span>
+          </header>
+          <h2 class="my-applications__vacancy">{{vacancy_title}}</h2>
+          <p class="my-applications__resume">Резюме: {{resume_title}}</p>
+          {{#if sent}}<p>Отклик: <time datetime="{{created_at}}">{{sent}}</time></p>{{/if}}
+          {{#if changed}}<p>Статус обновлён: <time datetime="{{status_changed_at}}">{{changed}}</time></p>{{/if}}
+          <footer class="my-applications__card-footer">
+            <a href="/my/applications/{{id}}" aria-label="История и подробности: {{vacancy_title}}">История и подробности <span aria-hidden="true">→</span></a>
+          </footer>
+        </article>
+      {{/each}}
+    </div>
+  {{else}}
+    <div class="empty-state">
+      <h2 class="empty-state__title">Отклики не найдены</h2>
+      <button class="button button_outline" type="button" data-action="reset">Сбросить фильтры</button>
+    </div>
+  {{/if}}
+{{/if}}

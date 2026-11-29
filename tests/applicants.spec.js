@@ -81,3 +81,107 @@ test('отклики открывают приложенное резюме бе
   await expect(page.getByText('Опыт разработки')).toBeVisible();
   expect(requests).not.toContain('/api/employer/vacancies');
 });
+
+test('поиск откликов передаёт query и курсор, а при выборе вакансии меняет маршрут', async ({ page }) => {
+  const query = 'Go & RPC';
+  const cursor = 'next+/=';
+  const applicants = ['Анна', 'Иван'].map((firstName, index) => ({
+    application_id: index + 1, vacancy_id: index + 1, vacancy_title: `Вакансия ${index + 1}`,
+    first_name: firstName, last_name: 'Ли', resume_title: 'Резюме', status: 'created',
+    applied_at: new Date().toISOString(),
+  }));
+  const requests = [];
+  await page.route('**/api/**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    let data = [];
+    if (pathname === '/api/me') { data = { id: 4, role: 'employer' }; }
+    if (pathname === '/api/employer/applications' || pathname === '/api/vacancies/2/applicants') {
+      const term = searchParams.get('query');
+      const next = searchParams.get('cursor');
+      requests.push({ pathname, term, next });
+      const paginated = pathname === '/api/employer/applications' && term === query && !next;
+      const items = !term ? applicants : term !== query ? [] : paginated ? applicants.slice(0, 1) : applicants.slice(1);
+      data = { items, pagination: { next_cursor: paginated ? cursor : null } };
+    }
+    return route.fulfill({ json: { data } });
+  });
+
+  await page.goto('/applicants');
+  const content = page.locator('.applicants__content');
+  await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
+  const search = page.getByRole('searchbox');
+  await search.fill(`  ${query}  `);
+  await search.press('Enter');
+  await expect.poll(() => requests.length).toBe(3);
+  await expect(content).toHaveAttribute('aria-busy', 'false');
+  await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+  expect(requests.slice(1)).toEqual([
+    { pathname: '/api/employer/applications', term: query, next: null },
+    { pathname: '/api/employer/applications', term: query, next: cursor },
+  ]);
+
+  await page.getByRole('combobox', { name: 'Вакансия' }).selectOption('2');
+  await expect.poll(() => requests.at(-1)).toEqual({ pathname: '/api/vacancies/2/applicants', term: query, next: null });
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+  await expect(content.getByRole('link', { name: 'Анна Ли' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Период' }).selectOption('7');
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+  expect(requests).toHaveLength(4);
+
+  await search.fill('Без совпадений');
+  await expect(content.getByRole('heading', { name: 'По вашему запросу ничего не найдено' })).toBeVisible();
+  await page.getByRole('button', { name: 'Сбросить поиск' }).click();
+  await expect(search).toHaveValue('');
+  await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+});
+
+test('устаревший запрос не подменяет выдачу, а ошибка поиска допускает повтор', async ({ page }) => {
+  const first = { application_id: 1, vacancy_id: 1, vacancy_title: 'Вакансия', first_name: 'Анна', last_name: 'Ли', status: 'created' };
+  const second = { ...first, application_id: 2, first_name: 'Иван' };
+  const delayed = Promise.withResolvers();
+  const oldResponse = Promise.withResolvers();
+  let failed = false;
+  await page.route('**/api/**', async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    let data = [];
+    if (pathname === '/api/me') { data = { id: 4, role: 'employer' }; }
+    if (pathname === '/api/employer/applications') {
+      const query = searchParams.get('query');
+      if (query === 'первый') {
+        await delayed.promise;
+        await route.fulfill({ json: { data: [first] } }).catch(() => {});
+        oldResponse.resolve();
+        return;
+      }
+      if (query === 'повтор' && !failed) {
+        failed = true;
+        return route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } });
+      }
+      data = query ? [second] : [first, second];
+    }
+    return route.fulfill({ json: { data } });
+  });
+
+  await page.goto('/applicants');
+  const content = page.locator('.applicants__content');
+  const search = page.getByRole('searchbox');
+  await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
+  try {
+    const request = page.waitForRequest((item) => new URL(item.url()).searchParams.get('query') === 'первый');
+    await search.fill('первый');
+    await request;
+    await search.fill('второй');
+    await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+    delayed.resolve();
+    await oldResponse.promise;
+    await expect(content.getByRole('link', { name: 'Анна Ли' })).toHaveCount(0);
+  } finally { delayed.resolve(); }
+
+  await search.fill('повтор');
+  await expect(content.getByRole('heading', { name: 'Не удалось загрузить отклики' })).toBeVisible();
+  await expect(search).toHaveValue('повтор');
+  await content.getByRole('button', { name: 'Повторить' }).click();
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
-import { mountCardImages } from '../components/profile-images';
+import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import { mountFormSteps } from '../components/form-steps';
 import {
   getVacancyTitleError,
@@ -261,7 +261,7 @@ export default class VacancyFormPage implements Page {
     const formatOptional = (salary: number | null): string => (salary === null ? '' : salaryFormat.format(salary));
 
     this.#container.innerHTML = template({
-      vacancy, company: this.#company, logo: this.#logo,
+      vacancy, company: this.#company, companyInitial: getCompanyInitial(this.#company), logo: this.#logo,
       heading: this.#heading,
       isEdit: this.#id !== null,
       submitLabel: this.#id === null ? 'Опубликовать вакансию' : 'Сохранить',

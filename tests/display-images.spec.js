@@ -22,7 +22,7 @@ for (const broken of [false, true]) {
     const logo = page.locator('.vacancy-card__logo');
     if (broken) {
       await expect(avatar).toHaveText('ИП');
-      await expect(logo).toHaveText('Ко');
+      await expect(logo).toHaveText('К');
       await expect(avatar.locator('img')).toHaveCount(0);
       await expect(logo.locator('img')).toHaveCount(0);
     } else {

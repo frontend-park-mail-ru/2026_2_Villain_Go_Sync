@@ -1,7 +1,7 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
 import { mountFormSteps } from '../components/form-steps';
 import { mountProfileImage, type ProfileImageEditor } from '../components/ProfileImage';
-import { getProfileInitials, notifyProfileAvatarChange } from '../components/profile-images';
+import { getCompanyInitial, getProfileInitials, notifyProfileAvatarChange } from '../components/profile-images';
 import { isProfileForUser, profileReturnPath } from '../profile-required';
 import {
   ApiError,
@@ -259,7 +259,7 @@ export default class ProfileFormPage implements Page {
           description: value(elements.description),
           website: normalizedWebsite ?? '',
         }, signal);
-        return getProfileInitials(name);
+        return getCompanyInitial(name);
       };
     } else {
       const { firstName, lastName, phone } = elements as Required<ProfileFormElements>;

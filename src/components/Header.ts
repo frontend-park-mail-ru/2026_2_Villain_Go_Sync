@@ -1,5 +1,5 @@
 import { getEmployer, getSeeker, logout, profileImageURL, type Employer, type Seeker, type UserRole } from '../api';
-import { getProfileInitials, mountImage, onProfileAvatarChange } from './profile-images';
+import { getCompanyInitial, getProfileInitials, mountImage, onProfileAvatarChange } from './profile-images';
 import { APP_NAME } from '../config';
 import { isProfileComplete } from '../profile-required';
 import { getCurrentUser, isAuthorized, onSessionChange } from '../session';
@@ -8,7 +8,7 @@ import { confirmAction } from './Modal';
 import { showToast } from './toast';
 
 const LINKS = [{ title: 'Вакансии', href: '/' }];
-const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }, { title: 'Избранное' }, { title: 'Мои отклики' }];
+const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }, { title: 'Избранное' }, { title: 'Мои отклики', href: '/my/applications' }];
 const EMPLOYER_LINKS = [
   ...LINKS,
   { title: 'Мои вакансии', href: '/my/vacancies' },
@@ -107,7 +107,9 @@ export default class Header {
       if (avatar) {
         const employer = user.role === 'employer' ? profile as Employer : null;
         const seeker = user.role === 'seeker' ? profile as Seeker : null;
-        avatar.dataset.initials ??= employer ? getProfileInitials(employer.company_name) : getProfileInitials(seeker?.first_name, seeker?.last_name);
+        avatar.dataset.initials ??= employer
+          ? getCompanyInitial(employer.company_name)
+          : getProfileInitials(seeker?.first_name, seeker?.last_name);
         this.#savedImageURL = profileImageURL(employer?.logo_url ?? seeker?.avatar_url);
         this.#renderAvatar(avatar, user.role);
       }

@@ -43,6 +43,12 @@ function redirectNonEmployer(): string | null {
   return getCurrentUser()?.role === 'employer' ? null : '/';
 }
 
+/** @returns Куда перейти, если текущий пользователь не соискатель. */
+function redirectNonSeeker(): string | null {
+  if (!isAuthorized()) { return '/login'; }
+  return getCurrentUser()?.role === 'seeker' ? null : '/';
+}
+
 if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
   navigator.serviceWorker.register('/sw.js');
 }
@@ -76,6 +82,8 @@ async function startApplication(): Promise<void> {
     .register('/vacancies/:id/edit', { title: 'Редактирование вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: redirectGuest })
     .register('/applicants', { title: 'Отклики', page: ApplicantsPage, redirect: redirectGuest })
     .register('/applicants/:id', { title: 'Отклик кандидата', page: ApplicantPage, redirect: redirectNonEmployer })
+    .register('/my/applications', { title: 'Мои отклики', loadPage: () => import('./pages/MyApplicationsPage'), redirect: redirectNonSeeker })
+    .register('/my/applications/:id', { title: 'История отклика', loadPage: () => import('./pages/MyApplicationPage'), redirect: redirectNonSeeker })
     .register('/my/vacancies', { title: 'Мои вакансии', page: MyVacanciesPage, redirect: redirectGuest })
     .register('/resumes', { title: 'Мои резюме', page: ResumesPage, redirect: redirectGuest })
     .register('/resumes/new', { title: 'Создание резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: redirectGuest })

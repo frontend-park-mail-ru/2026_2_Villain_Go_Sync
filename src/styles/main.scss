@@ -9,6 +9,7 @@
 @use '../pages/VacancyFormPage';
 @use '../pages/ProfilePage';
 @use '../pages/ApplicantsPage';
+@use '../pages/MyApplicationsPage';
 @use 'detail';
 @use 'owner-list';
 @use 'edit-form';
@@ -34,6 +35,8 @@
   --color-danger-soft: #efd7d1;
   --color-warning: #a9460b;
   --color-success: #137a52;
+  --color-info: #2563c7;
+  --color-info-soft: #e8f1ff;
   --color-skeleton: #e3d8d5;
 
   --radius: 12px;
