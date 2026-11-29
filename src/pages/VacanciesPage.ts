@@ -1,6 +1,4 @@
 import { conditions, workLabel } from '../components/work-options';
-import { isFavorite, toggleFavorite } from '../components/favorites';
-import { getCurrentUser } from '../session';
 import { ListFilters } from '../components/ListFilters';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import { getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
@@ -66,12 +64,6 @@ export default class VacanciesPage implements Page {
     });
 
     this.#results.addEventListener('click', (event) => {
-      const favorite = (event.target as Element).closest<HTMLButtonElement>('[data-favorite]');
-      if (favorite) {
-        const vacancy = this.#vacancies.find((item) => item.id === Number(favorite.dataset.favorite));
-        if (vacancy) { toggleFavorite(vacancy, favorite); }
-        return;
-      }
       const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'reset') {
         this.#listFilters.reset();
@@ -231,7 +223,6 @@ export default class VacanciesPage implements Page {
       const { id, title, salary_from: from, salary_to: to, currency, created_at: createdAt, company_name: company, logo_url: logoUrl } = vacancy;
       return {
         conditions: conditions(vacancy), tags: vacancy.categories, level: workLabel('experience_level', vacancy.experience_level), deadline: vacancy.apply_until,
-        favorite: isFavorite(id),
         company,
         companyInitial: getCompanyInitial(company),
         logoUrl,
@@ -243,11 +234,10 @@ export default class VacanciesPage implements Page {
       };
     });
 
-    const cards = { vacancies, showFavorites: getCurrentUser()?.role !== 'employer' };
     const grid = append && this.#results.querySelector<HTMLElement>('.card-grid');
     if (grid) {
       const batch = document.createElement('div');
-      batch.innerHTML = cardsTemplate(cards);
+      batch.innerHTML = cardsTemplate({ vacancies });
       const firstLink = this.#moreButton.matches(':focus-visible') ? batch.querySelector<HTMLAnchorElement>('.card-link') : null;
       mountCardImages(batch);
       grid.append(...batch.children);
@@ -257,7 +247,7 @@ export default class VacanciesPage implements Page {
     }
 
     this.#results.innerHTML = resultsTemplate({
-      ...cards,
+      vacancies,
       hasQuery: Boolean(this.#query) || this.#selectedCategory !== null || this.#listFilters.active,
     });
     mountCardImages(this.#results);

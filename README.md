@@ -62,7 +62,10 @@ Webpack проксирует `/api/onlineconf/` на `ONLINECONF_DEV_TARGET` (п
 
 ## Динамические настройки HireNoon
 
-После входа продуктовый фронтенд читает `GET /api/runtime-config` и обновляет настройки каждые 15 секунд.
+После входа продуктовый фронтенд читает `GET /api/runtime-config` каждые 15 секунд, если опрос включён.
+Переменная `RUNTIME_CONFIG_ENABLED` задаётся перед сборкой. По умолчанию опрос включён для
+`npm run dev` и выключен для `npm run build`. Для production с поддержкой OnlineConf задайте
+`RUNTIME_CONFIG_ENABLED=true` перед сборкой. При выключенном опросе фронтенд использует встроенные настройки.
 Контракт описан в `docs/runtime-config.openapi.yaml` бэкенда.
 
 - `vacancy.max_categories` задаёт лимит направлений и тегов вакансии.

@@ -44,8 +44,6 @@ export default class ResumePage implements Page {
 
         if (action === 'retry') {
           this.#load();
-        } else if (action === 'print') {
-          window.print();
         } else if (action === 'delete') {
           this.#confirmDelete();
         }
