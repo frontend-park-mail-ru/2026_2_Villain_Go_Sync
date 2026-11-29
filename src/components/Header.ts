@@ -1,4 +1,4 @@
-import { getEmployer, getSeeker, logout, profileImageURL, type Employer, type Seeker } from '../api';
+import { getEmployer, getSeeker, logout, profileImageURL, type Employer, type Seeker, type UserRole } from '../api';
 import { getProfileInitials, mountImage, onProfileAvatarChange } from './profile-images';
 import { APP_NAME } from '../config';
 import { isProfileComplete } from '../profile-required';
@@ -21,6 +21,8 @@ const EMPLOYER_LINKS = [
 export default class Header {
   #container!: HTMLElement;
   #imageRequest: AbortController | null = null;
+  #savedImageURL = '';
+  #previewImageURL: string | null = null;
 
   /**
    * Рисует шапку в контейнер и перерисовывает её при входе и выходе пользователя.
@@ -57,7 +59,12 @@ export default class Header {
       if (user?.id !== change.id || user.role !== change.role || !avatar) { return; }
       if ('url' in change) {
         this.#imageRequest?.abort();
-        mountImage(avatar, change.url, avatar.dataset.initials || { role: user.role });
+        this.#savedImageURL = change.url;
+        this.#previewImageURL = null;
+        this.#renderAvatar(avatar, user.role);
+      } else if ('previewUrl' in change) {
+        this.#previewImageURL = change.previewUrl;
+        this.#renderAvatar(avatar, user.role);
       } else {
         avatar.dataset.initials = change.initials;
         const placeholder = avatar.querySelector('span')!;
@@ -76,9 +83,11 @@ export default class Header {
     const role = getCurrentUser()?.role;
     const links = role === 'seeker' ? SEEKER_LINKS : role === 'employer' ? EMPLOYER_LINKS : LINKS;
 
+    this.#savedImageURL = '';
+    this.#previewImageURL = null;
     this.#container.innerHTML = template({ appName: APP_NAME, links, isAuthorized: isAuthorized(), isCompany: role === 'employer' });
     const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
-    if (avatar) { mountImage(avatar, '', role ? { role } : '?'); }
+    if (avatar) { this.#renderAvatar(avatar, role); }
     this.#imageRequest?.abort();
     this.#imageRequest = new AbortController();
     void this.#loadImage(this.#imageRequest.signal);
@@ -99,10 +108,19 @@ export default class Header {
         const employer = user.role === 'employer' ? profile as Employer : null;
         const seeker = user.role === 'seeker' ? profile as Seeker : null;
         avatar.dataset.initials ??= employer ? getProfileInitials(employer.company_name) : getProfileInitials(seeker?.first_name, seeker?.last_name);
-        const url = profileImageURL(employer?.logo_url ?? seeker?.avatar_url);
-        mountImage(avatar, url, avatar.dataset.initials || { role: user.role });
+        this.#savedImageURL = profileImageURL(employer?.logo_url ?? seeker?.avatar_url);
+        this.#renderAvatar(avatar, user.role);
       }
     } catch { /* Меню доступно и при незаполненном или недоступном профиле. */ }
+  }
+
+  /**
+   * Показывает предпросмотр открытой формы или сохранённое изображение.
+   * @param avatar Кнопка меню профиля.
+   * @param role Роль текущего пользователя.
+   */
+  #renderAvatar(avatar: HTMLElement, role: UserRole | null | undefined): void {
+    mountImage(avatar, this.#previewImageURL ?? this.#savedImageURL, avatar.dataset.initials || (role ? { role } : '?'));
   }
 
   /**
