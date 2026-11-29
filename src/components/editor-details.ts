@@ -30,7 +30,7 @@ function mountRecords(group: HTMLElement): void {
   const add = group.querySelector<HTMLButtonElement>('[data-add-record]')!;
   const insert = (record: DetailRecord): void => {
     rows.insertAdjacentHTML('beforeend', rowTemplate({ fields: config.fields.map(([name, label, type]) => ({
-      key: name, label, type: type || 'text', value: record[name], checked: record[name] === true,
+      key: name, label, type: type || 'text', value: record[name], isCheckbox: type === 'checkbox', checked: record[name] === true,
     })) }));
     add.disabled = rows.childElementCount >= config.limit;
   };
