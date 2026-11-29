@@ -25,6 +25,9 @@ const ONLINECONF_DEV_TARGET = process.env.ONLINECONF_DEV_TARGET || 'http://127.0
 
 export default (env, { mode }) => {
   const isProduction = mode === 'production';
+  const runtimeConfigEnabled = process.env.RUNTIME_CONFIG_ENABLED === undefined
+    ? !isProduction
+    : process.env.RUNTIME_CONFIG_ENABLED === 'true';
   const hash = isProduction ? '.[contenthash]' : '';
 
   return {
@@ -62,7 +65,10 @@ export default (env, { mode }) => {
       }),
       new MiniCssExtractPlugin({ filename: `css/[name]${hash}.css` }),
       new CopyPlugin({ patterns: [{ from: 'public' }] }),
-      new webpack.DefinePlugin({ 'process.env.API_URL': JSON.stringify(API_URL) }),
+      new webpack.DefinePlugin({
+        'process.env.API_URL': JSON.stringify(API_URL),
+        'process.env.RUNTIME_CONFIG_ENABLED': JSON.stringify(runtimeConfigEnabled),
+      }),
       new ForkTsCheckerWebpackPlugin(),
       ...(isProduction ? [new WorkboxPlugin.InjectManifest({
         swSrc: './src/sw.ts',

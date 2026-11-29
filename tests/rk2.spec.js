@@ -78,6 +78,8 @@ test('РК2: отправка отклика с выбранным резюме'
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 9, employer_id: 4, seeker_id: 5, title: 'Frontend', company_name: 'Компания', salary_from: null, salary_to: null }];
   await page.goto('/vacancies/9');
+  await expect(page.getByRole('button', { name: 'Откликнуться', exact: true })).toBeVisible();
+  await expect(page.locator('[data-favorite]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Откликнуться', exact: true }).click();
   await page.locator('[name="coverLetter"]').fill('Здравствуйте!');
   await page.getByRole('dialog').getByRole('button', { name: 'Откликнуться', exact: true }).click();
@@ -105,7 +107,7 @@ for (const width of [320, 360, 1440]) {
 }
 
 
-test('каталог фильтрует зарплату, сбрасывает фильтр и запоминает избранное', async ({ page }) => {
+test('каталог фильтрует вакансии по зарплате и сбрасывает фильтр', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [
     { id: 1, title: 'Аналитик', company_name: 'Команда', salary_from: 90000, salary_to: 120000, currency: 'RUB' },
@@ -120,16 +122,18 @@ test('каталог фильтрует зарплату, сбрасывает �
   await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
   await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
   await expect(page.locator('.vacancy-card')).toHaveCount(2);
-  await page.locator('[data-favorite="2"]').click();
-  await page.reload();
-  await expect(page.locator('[data-favorite="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Избранное', { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-favorite]')).toHaveCount(0);
 });
 
 test('копия резюме восстанавливает свой черновик отдельно от нового резюме', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 4, seeker_id: 5, title: 'Исходное резюме', description: 'О себе' }];
   await page.goto('/resumes/4');
-  await page.getByRole('link', { name: 'Дублировать' }).click();
+  await expect(page.getByRole('heading', { name: 'Исходное резюме' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Дублировать' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Сохранить в PDF' })).toHaveCount(0);
+  await page.goto('/resumes/new?copy=4');
   await expect(page.locator('[name=title]')).toHaveValue('Исходное резюме');
   await page.locator('[name=title]').fill('Новая версия');
   await page.getByRole('button', { name: 'Сохранить черновик' }).click();
@@ -137,8 +141,7 @@ test('копия резюме восстанавливает свой черно
   await expect(page.locator('[name=title]')).toHaveValue('Новая версия');
   await page.goto('/resumes/new');
   await expect(page.locator('[name=title]')).toBeEmpty();
-  await page.getByRole('button', { name: 'Заполнить из профиля' }).click();
-  await expect(page.locator('[name=description]')).toHaveValue('Описание профиля');
+  await expect(page.getByRole('button', { name: 'Заполнить из профиля', includeHidden: true })).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });
 

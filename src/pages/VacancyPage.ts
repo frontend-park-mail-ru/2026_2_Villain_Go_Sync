@@ -1,5 +1,4 @@
 import { conditions, workLabel } from '../components/work-options';
-import { isFavorite, toggleFavorite } from '../components/favorites';
 import { getMyApplications, ApiError, deleteVacancy, getSeekerResumes, getVacancy, type Vacancy } from '../api';
 import { openApplicationDialog } from '../components/ApplicationDialog';
 import { setLoading } from '../components/form';
@@ -120,12 +119,9 @@ export default class VacancyPage implements Page {
       isGuest: !isAuthorized(),
       showActions: isOwner || user?.role !== 'employer',
       published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),
-      favorite: isFavorite(vacancy.id),
       salary: formatSalary(vacancy.salary_from, vacancy.salary_to, vacancy.currency),
       hasSalary: (vacancy.salary_from !== null && vacancy.salary_from !== undefined) || (vacancy.salary_to !== null && vacancy.salary_to !== undefined),
     });
-    const favorite = this.#container.querySelector<HTMLButtonElement>('[data-favorite]');
-    favorite?.addEventListener('click', () => toggleFavorite(vacancy, favorite));
     this.#updateApplyButton();
     if (user?.role === 'seeker') {
       try {

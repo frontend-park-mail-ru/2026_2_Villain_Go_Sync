@@ -8,7 +8,7 @@ import { confirmAction } from './Modal';
 import { showToast } from './toast';
 
 const LINKS = [{ title: 'Вакансии', href: '/' }];
-const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }, { title: 'Избранное' }, { title: 'Мои отклики', href: '/my/applications' }];
+const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }, { title: 'Мои отклики', href: '/my/applications' }];
 const EMPLOYER_LINKS = [
   ...LINKS,
   { title: 'Мои вакансии', href: '/my/vacancies' },
