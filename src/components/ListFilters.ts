@@ -122,9 +122,10 @@ export class ListFilters {
       }
       if (days && date(item) < Date.now() - days * 86400000) { return false; }
       if ((!from && !to) || !('currency' in item)) { return true; }
-      if (item.currency !== 'RUB' || (typeof item.salary_from !== 'number' && typeof item.salary_to !== 'number')) { return false; }
-      return (!from || typeof item.salary_to !== 'number' || item.salary_to >= Number(from))
-        && (!to || typeof item.salary_from !== 'number' || item.salary_from <= Number(to));
+      const minimum = item.salary_from ?? item.salary_to;
+      const maximum = item.salary_to ?? item.salary_from;
+      if (item.currency !== 'RUB' || typeof minimum !== 'number' || typeof maximum !== 'number') { return false; }
+      return (!from || maximum >= Number(from)) && (!to || minimum <= Number(to));
     });
     if (owner) {
       const order = this.#values.get('order');
