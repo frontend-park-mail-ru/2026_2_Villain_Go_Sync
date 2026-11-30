@@ -1,4 +1,4 @@
-<div class="header">
+<div class="header{{#unless isAuthorized}} header_guest{{/unless}}">
   <a class="header__logo" href="/">
     <img class="header__logo-icon" src="/images/logo.svg" alt="" width="50" height="48" />
     {{appName}}
