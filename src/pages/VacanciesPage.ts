@@ -30,6 +30,7 @@ export default class VacanciesPage implements Page {
   #legacyVacancies: Vacancy[] | null = null;
   #pageRequest?: AbortController;
   #nextCursor?: string;
+  #usedCursors = new Set<string>();
   #savedFilters = history.state?.catalogFilters as { values: string; category: string | null } | undefined;
   #listFilters = new ListFilters(this.#savedFilters?.values);
   #categoryNames = new Set<string>();
@@ -129,6 +130,7 @@ export default class VacanciesPage implements Page {
     this.#moreError.hidden = true;
     if (!append) {
       this.#nextCursor = undefined;
+      this.#usedCursors.clear();
       this.#more.hidden = true;
     }
     if (this.#legacyVacancies) {
@@ -180,8 +182,15 @@ export default class VacanciesPage implements Page {
         return;
       }
 
-      this.#renderList(response.items, append);
-      this.#nextCursor = response.nextCursor ?? undefined;
+      const seen = new Set(this.#vacancies.map(({ id }) => id));
+      const items = response.items.filter(({ id }) => {
+        if (seen.has(id)) { return false; }
+        seen.add(id);
+        return true;
+      });
+      if (!append || items.length) { this.#renderList(items, append && this.#vacancies.length > 0); }
+      if (cursor) { this.#usedCursors.add(cursor); }
+      this.#nextCursor = response.nextCursor && !this.#usedCursors.has(response.nextCursor) ? response.nextCursor : undefined;
       this.#more.hidden = !this.#nextCursor;
     } catch (error) {
       if (signal.aborted) { return; }
