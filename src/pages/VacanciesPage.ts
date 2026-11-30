@@ -30,11 +30,12 @@ export default class VacanciesPage implements Page {
   #legacyVacancies: Vacancy[] | null = null;
   #pageRequest?: AbortController;
   #nextCursor?: string;
-  #listFilters = new ListFilters();
+  #savedFilters = history.state?.catalogFilters as { values: string; category: string | null } | undefined;
+  #listFilters = new ListFilters(this.#savedFilters?.values);
   #categoryNames = new Set<string>();
   #query = new URLSearchParams(location.search).get('query')?.trim() ?? '';
   #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
-  #selectedCategory: string | null = null;
+  #selectedCategory = this.#savedFilters?.category ?? null;
   #input!: HTMLInputElement;
   #categories!: HTMLElement;
   #results!: HTMLElement;
@@ -84,7 +85,10 @@ export default class VacanciesPage implements Page {
       }
     });
 
-    this.#listFilters.mount(container, 'catalog', () => this.#load());
+    this.#listFilters.mount(container, 'catalog', () => {
+      this.#saveFilters();
+      this.#load();
+    });
     this.#load();
     this.#loadCategories();
   }
@@ -220,6 +224,7 @@ export default class VacanciesPage implements Page {
       all.querySelector('.chips')!.innerHTML = categoryFiltersTemplate({ categories });
       all.hidden = false;
     }
+    this.#syncCategoryButtons();
     if (this.#categoryNames.has(this.#query.toLowerCase()) && !this.#legacyVacancies) {
       void this.#load();
     }
@@ -231,12 +236,26 @@ export default class VacanciesPage implements Page {
    */
   #selectCategory(category: string | null): void {
     this.#selectedCategory = category;
+    this.#saveFilters();
+    this.#syncCategoryButtons();
+    this.#load();
+  }
+
+  /** Сохраняет настройки для возврата к этой записи истории. */
+  #saveFilters(): void {
+    history.replaceState({
+      ...history.state,
+      catalogFilters: { category: this.#selectedCategory, values: this.#listFilters.params.toString() },
+    }, '');
+  }
+
+  /** Отмечает выбранную категорию в обоих списках. */
+  #syncCategoryButtons(): void {
     for (const chip of this.#categories.querySelectorAll<HTMLButtonElement>('[data-category]')) {
-      const selected = chip.dataset.category?.toLowerCase() === category;
+      const selected = chip.dataset.category?.toLowerCase() === this.#selectedCategory;
       chip.classList.toggle('chip_selected', selected);
       chip.setAttribute('aria-pressed', String(selected));
     }
-    this.#load();
   }
 
   /**

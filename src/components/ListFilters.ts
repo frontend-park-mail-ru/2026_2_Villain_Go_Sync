@@ -7,9 +7,14 @@ type ListKind = 'catalog' | 'vacancies' | 'resumes';
 
 /** Фильтрация данных текущего списка до разбиения на страницы. */
 export class ListFilters {
-  #values = new URLSearchParams();
+  #values: URLSearchParams;
   #usageFilters: NodeListOf<HTMLInputElement> | null = null;
   #applicationCounts: Map<number, { total: number; fresh: number }> | null = null;
+
+  /** @param saved Фильтры из текущей записи истории. */
+  constructor(saved?: string) {
+    this.#values = new URLSearchParams(saved);
+  }
 
   /** @param counts Число откликов по каждому документу. */
   setApplicationCounts(counts: Map<number, { total: number; fresh: number }>): void {
