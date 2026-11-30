@@ -303,9 +303,10 @@ export default class VacancyFormPage implements Page {
     const from = parseSalary(salaryFrom.value);
     const to = parseSalary(salaryTo.value);
     const details = readEditorDetails(form) as Partial<VacancyFields>;
-    const options = [...form.querySelectorAll<HTMLInputElement>('[data-category-options] input')];
+    const categoryNames = new Map([...form.querySelectorAll<HTMLInputElement>('[data-category-options] input')]
+      .map(({ value, dataset }) => [Number(value), dataset.categoryName!]));
     const categories = details.category_ids
-      ? options.filter(({ checked }) => checked).map(({ dataset }) => dataset.categoryName!)
+      ? details.category_ids.map((id) => categoryNames.get(id) ?? `Направление №${id} (название недоступно)`)
       : vacancy.categories ?? [];
     const format = workLabel('work_format', details.work_format);
     const employment = workLabel('employment_type', details.employment_type);
