@@ -117,6 +117,7 @@ export default class VacancyPage implements Page {
       isOwner,
       // Гостя кнопка отклика ведёт на вход, работодателю отклик не нужен.
       isGuest: !isAuthorized(),
+      loginPath: '/login?' + new URLSearchParams({ next: `/vacancies/${vacancy.id}` }),
       showActions: isOwner || user?.role !== 'employer',
       published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),
       salary: formatSalary(vacancy.salary_from, vacancy.salary_to, vacancy.currency),

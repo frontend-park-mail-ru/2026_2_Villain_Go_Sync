@@ -27,6 +27,13 @@ function redirectAuthorized(): string | null {
   return isAuthorized() ? '/' : null;
 }
 
+/** @returns Вакансия, из которой открыт вход, или обычный маршрут после входа. */
+function redirectLogin(): string | null {
+  if (!isAuthorized()) { return null; }
+  const next = new URLSearchParams(location.search).get('next');
+  return next && /^\/vacancies\/[1-9]\d*$/.test(next) ? next : '/';
+}
+
 /**
  * Отправляет гостя на страницу входа со страниц, которые доступны только после входа.
  * @returns Путь страницы входа или `null`, если пользователь вошёл.
@@ -93,7 +100,7 @@ async function startApplication(): Promise<void> {
     .register('/employers/:id', { title: 'Профиль компании', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.CompanyProfilePage })) })
     .register('/seekers/:id', { title: 'Профиль соискателя', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.SeekerProfilePage })), redirect: redirectNonEmployer })
     .register('/profile/edit', { title: 'Редактирование профиля', loadPage: () => import('./pages/ProfileFormPage'), redirect: redirectGuest })
-    .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: redirectAuthorized })
+    .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: redirectLogin })
     .register('/register', { title: 'Регистрация', page: RegisterPage, layout: 'auth', redirect: redirectAuthorized })
     .setNotFound({ title: 'Страница не найдена', page: NotFoundPage })
     .start();

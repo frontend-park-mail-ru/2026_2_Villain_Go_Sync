@@ -78,7 +78,7 @@
             <button class="button button_ghost" type="button" data-action="delete">Удалить вакансию</button>
           {{else}}
             {{#if isGuest}}
-              <a class="button button_secondary" href="/login">Откликнуться</a>
+              <a class="button button_secondary" href="{{loginPath}}">Откликнуться</a>
             {{else}}
               <button class="button button_secondary" type="button" data-action="apply">Откликнуться</button>
             {{/if}}
