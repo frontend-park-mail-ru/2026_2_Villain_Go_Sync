@@ -1,6 +1,9 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
 import { mountFormSteps } from '../components/form-steps';
 import { mountResumeProfileImport } from '../components/resume-profile-import';
+import { updateEditorSummary } from '../components/editor-summary';
+import { experienceRecords, experienceSummary } from '../components/career-view';
+import { workLabel } from '../components/work-options';
 import { RESUME_FIELD_LIMITS, getResumeFieldError } from '@hirenoon/validation';
 import { saveCreationDraft, restoreCreationDraft, clearCreationDraft, hasCreationDraft } from '../components/creation-draft';
 import { getRequiredProfile, showMissingProfile } from '../profile-required';
@@ -212,7 +215,34 @@ export default class ResumeFormPage implements Page {
     updateTextFields(this.#form!, RESUME_FIELD_LIMITS, getResumeFieldError);
     const closePicker = mountResumeProfileImport(this.#form!, writers, this.#abortController.signal, profile);
     mountFormSteps(this.#form!, (field) => getResumeFieldError(field.name as keyof typeof RESUME_FIELD_LIMITS, field.value),
-      this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined, closePicker);
+      this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined,
+      closePicker, () => this.#updateReview());
+  }
+
+  /** Показывает перед публикацией структурированные записи и обычные текстовые поля. */
+  #updateReview(): void {
+    const fields = this.#readFields();
+    const join = (values: unknown[]): string => values.filter((value) => value !== null && value !== undefined && value !== '').join(' · ');
+    const experience = experienceRecords(fields.experience_items).map(({ title, caption, text }) => join([title, caption, text]));
+    const education = (fields.education_items ?? []).map(({ institution, specialization, completion_year, record_type }) =>
+      join([institution, specialization, completion_year, record_type]));
+    const projects = (fields.projects ?? []).map(({ title, description, url }) => join([title, description, url]));
+    const format = workLabel('work_format', fields.work_format);
+    const employment = workLabel('employment_type', fields.employment_type);
+    const schedule = workLabel('work_schedule', fields.work_schedule);
+    updateEditorSummary(this.#form!, {
+      'target-position': fields.target_position || fields.title,
+      salary: typeof fields.salary_from === 'number' && Number.isFinite(fields.salary_from)
+        ? `от ${fields.salary_from.toLocaleString('ru-RU')} ₽` : '',
+      format: join([format, employment]),
+      schedule,
+      experience: [...experience, fields.experience].filter(Boolean).join('\n'),
+      education: [...education, fields.education].filter(Boolean).join('\n'),
+      projects: projects.filter(Boolean).join('\n'),
+      'location-format': join([fields.city, format]),
+      'employment-schedule': join([employment, schedule]),
+      'experience-duration': experienceSummary(fields.experience_items),
+    }, (fields.skills ?? []).map(({ name }) => name));
   }
 
   /**

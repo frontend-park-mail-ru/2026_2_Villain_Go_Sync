@@ -164,37 +164,42 @@
               <span class="field__message" aria-live="polite"></span>
             </label>
           </section>
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Проверьте готовое резюме и при необходимости вернитесь к предыдущим этапам." hidden>
-            <h2>Предпросмотр резюме</h2>
-            <dl class="editor__review">
-              <div>
-                <dt>Должность</dt>
-                <dd data-value="title"></dd>
-              </div>
-              <div>
-                <dt>Опыт работы</dt>
-                <dd data-value="experience"></dd>
-              </div>
-              <div>
-                <dt>Образование</dt>
-                <dd data-value="education"></dd>
-              </div>
-              <div>
-                <dt>О себе</dt>
-                <dd data-value="description"></dd>
-              </div>
-              <div><dt>Желаемая должность</dt><dd data-value="target_position"></dd></div>
-              <div><dt>Город</dt><dd data-value="city"></dd></div>
-              <div><dt>Навыки</dt><dd data-value="skills"></dd></div>
-              <div><dt>Портфолио</dt><dd data-value="portfolio_url"></dd></div>
-            </dl>
+          <section class="editor__review-panels" aria-label="Предпросмотр резюме" tabindex="-1" data-panel data-instructions="Проверьте готовое резюме и при необходимости вернитесь к предыдущим этапам." hidden>
+            <section class="editor__panel">
+              <h2>Желаемая работа</h2>
+              <dl class="editor__review">
+                <div><dt>Название резюме</dt><dd data-value="title"></dd></div>
+                <div><dt>Должность</dt><dd data-summary="target-position"></dd></div>
+                <div><dt>Зарплата от</dt><dd data-summary="salary"></dd></div>
+                <div><dt>Город</dt><dd data-value="city"></dd></div>
+                <div><dt>Формат и занятость</dt><dd data-summary="format"></dd></div>
+                <div><dt>График</dt><dd data-summary="schedule"></dd></div>
+              </dl>
+            </section>
+            <section class="editor__panel">
+              <h2>Профессиональный профиль</h2>
+              <dl class="editor__review">
+                <div><dt>Опыт работы</dt><dd data-summary="experience"></dd></div>
+                <div><dt>Образование</dt><dd data-summary="education"></dd></div>
+                <div><dt>Навыки</dt><dd data-value="skills"></dd></div>
+                <div><dt>Проекты</dt><dd data-summary="projects"></dd></div>
+                <div><dt>О себе</dt><dd data-value="description"></dd></div>
+                <div><dt>Портфолио</dt><dd data-value="portfolio_url"></dd></div>
+                <div><dt>Языки</dt><dd data-value="languages"></dd></div>
+              </dl>
+            </section>
           </section>
           <div class="resume-profile-picker" data-resume-picker hidden></div>
         </div>
-        <aside class="editor__preview">
+        <aside class="editor__preview editor__preview_summary">
           <small>ПРЕДПРОСМОТР</small>
           <h2 data-value="title" data-empty="Название резюме"></h2>
-          <p data-value="description" data-empty=""></p>
+          <div class="editor__preview-details">
+            <p data-summary="location-format" data-summary-optional></p>
+            <p data-summary="employment-schedule" data-summary-optional></p>
+            <p data-summary="experience-duration" data-summary-optional></p>
+            <ul class="chips editor__preview-tags" data-summary-tags aria-label="Навыки" hidden></ul>
+          </div>
         </aside>
       </div>
       <div class="edit-form__actions editor__actions" data-resume-actions>

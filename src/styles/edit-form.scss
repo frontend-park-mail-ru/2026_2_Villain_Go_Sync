@@ -103,6 +103,17 @@
   &__preview p { margin: 0; color: var(--color-text-muted); white-space: pre-line; }
   &__preview [data-value] { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   &__preview small, &__hint { font-size: 13px; color: var(--color-text-muted); }
+  &__preview_summary, &__review-panels { gap: 24px; }
+  &__review-panels { display: grid; }
+  &__review-panels:focus { outline: 0; }
+  &__preview-details {
+    display: grid; min-width: 0; gap: 12px; padding-top: 16px; border-top: 1px solid var(--color-border);
+  }
+  &__preview-details:not(:has(> :not([hidden]))) { display: none; }
+  &__preview-tags {
+    margin: 0; padding: 0; list-style: none;
+    .chip { height: auto; min-height: 32px; max-width: 100%; white-space: normal; background: var(--color-accent-soft); color: var(--color-accent); border-color: currentColor; }
+  }
   &__actions {
     position: sticky; z-index: 2; bottom: 0; gap: 12px; padding: 22px 24px;
     margin-top: auto; background: var(--color-bg); box-shadow: 0 -4px 12px rgb(45 35 36 / 5%);
