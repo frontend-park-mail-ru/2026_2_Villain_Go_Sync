@@ -1,3 +1,9 @@
+import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
+import { getCompanyInitial, mountCardImages } from '../components/profile-images';
+import { mountFormSteps } from '../components/form-steps';
+import { updateEditorSummary } from '../components/editor-summary';
+import { workLabel } from '../components/work-options';
+import { formatSalary } from '@hirenoon/format';
 import {
   getVacancyTitleError,
   getVacancyDescriptionError,
@@ -5,14 +11,15 @@ import {
   MAX_VACANCY_DESCRIPTION_LENGTH,
 } from '@hirenoon/validation';
 import { saveCreationDraft, restoreCreationDraft, clearCreationDraft } from '../components/creation-draft';
-import { hasRequiredProfile, showMissingProfile } from '../profile-required';
-import { ApiError, createVacancy, getVacancy, updateVacancy, type Currency, type VacancyFields } from '../api';
+import { getRequiredProfile, showMissingProfile } from '../profile-required';
+import { getVacancyCategories, ApiError, createVacancy, getVacancy, isFeatureDisabledError, updateVacancy, type Currency, type Vacancy, type VacancyFields } from '../api';
 import { setFieldError, setLoading, updateTextFields } from '../components/form';
 import { confirmAction } from '../components/Modal';
 import { hideToast, showToast } from '../components/toast';
 import type { Page, PageProps } from '../router';
 import type Router from '../router';
 import { getCurrentUser } from '../session';
+import { currentRuntimeConfig, onRuntimeConfigChange, reportDisabledFeature, VACANCY_CREATION_DISABLED } from '../runtime-config';
 import template from './VacancyFormPage.hbs';
 
 const SKELETON_FIELDS = 3;
@@ -27,6 +34,7 @@ const CURRENCIES: { code: Currency; label: string }[] = [
 
 // Сумма с пробелами между разрядами.
 const salaryFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const deadlineFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Поля формы вакансии.
@@ -71,6 +79,8 @@ function parseSalary(value: string): number | null | { error: string } {
  */
 export default class VacancyFormPage implements Page {
   #router: Router;
+  #company = '';
+  #logo?: string | null;
   /** Идентификатор редактируемой вакансии; `null` при создании. */
   #id: number | null;
   #abortController = new AbortController();
@@ -79,6 +89,7 @@ export default class VacancyFormPage implements Page {
   /** Значения полей при открытии формы — чтобы понять, есть ли несохранённые изменения. */
   #initialValues = '';
   #isSubmitting = false;
+  #isPublishStep = false;
   #isDestroyed = false;
 
   /**
@@ -149,6 +160,10 @@ export default class VacancyFormPage implements Page {
       { signal },
     );
 
+    onRuntimeConfigChange(() => {
+      this.#updatePublishing();
+      this.#updateCategoryLimit();
+    }, signal);
     this.#load();
   }
 
@@ -184,10 +199,13 @@ export default class VacancyFormPage implements Page {
       this.#form = null;
       this.#container.innerHTML = template({ isLoading: true, heading: this.#heading });
       try {
-        if (!(await hasRequiredProfile('employer', this.#abortController.signal))) {
+        const profile = await getRequiredProfile('employer', this.#abortController.signal);
+        if (this.#abortController.signal.aborted) { return; }
+        if (!profile) {
           this.#container.innerHTML = template({ profileRequired: true, profilePath: '/profile/edit?next=/vacancies/new' });
           return;
         }
+        if ('company_name' in profile) { this.#company = profile.company_name; this.#logo = profile.logo_url; }
       } catch (error) {
         if (!this.#abortController.signal.aborted) {
           this.#container.innerHTML = template({ error: { title: 'Не удалось проверить профиль', text: (error as Error).message, canRetry: true } });
@@ -221,6 +239,8 @@ export default class VacancyFormPage implements Page {
         return;
       }
 
+      this.#company = vacancy.company_name;
+      this.#logo = vacancy.logo_url;
       this.#renderForm(vacancy);
     } catch (error) {
       if (signal.aborted) {
@@ -241,23 +261,196 @@ export default class VacancyFormPage implements Page {
    * Рисует форму с заполненными полями.
    * @param vacancy Значения полей.
    */
-  #renderForm(vacancy: VacancyFields): void {
+  #renderForm(vacancy: VacancyFields & Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
     const formatOptional = (salary: number | null): string => (salary === null ? '' : salaryFormat.format(salary));
 
     this.#container.innerHTML = template({
-      vacancy,
+      vacancy, company: this.#company, companyInitial: getCompanyInitial(this.#company), logo: this.#logo,
       heading: this.#heading,
       isEdit: this.#id !== null,
-      submitLabel: this.#id === null ? 'Создать вакансию' : 'Сохранить',
+      submitLabel: this.#id === null ? 'Опубликовать вакансию' : 'Сохранить',
       salaryFrom: formatOptional(vacancy.salary_from),
       salaryTo: formatOptional(vacancy.salary_to),
       currencies: CURRENCIES.map((currency) => ({ ...currency, selected: currency.code === vacancy.currency })),
     });
 
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
-    this.#initialValues = this.#snapshot();
+    mountEditorDetails(this.#form!, vacancy);
     if (this.#id === null) { restoreCreationDraft('/vacancies/new', this.#form!); }
+    const form = this.#form!;
+    const updateReview = (): void => {
+      if (this.#form === form && !this.#abortController.signal.aborted) { this.#updateReview(form, vacancy); }
+    };
+    void this.#loadCategories(vacancy, updateReview).then(updateReview);
+    this.#initialValues = this.#snapshot();
     this.#updateTextFields();
+    mountCardImages(this.#form!);
+    mountFormSteps(this.#form!, (field) => this.#fieldError(field),
+      this.#id === null ? { path: '/vacancies/new', onSaved: () => { this.#initialValues = this.#snapshot(); } } : undefined,
+      (final) => {
+        this.#isPublishStep = final;
+        this.#updatePublishing();
+      }, updateReview);
+  }
+
+  /**
+   * Обновляет сводку и то, как вакансия будет выглядеть для соискателя.
+   * @param form Открытая форма вакансии.
+   * @param vacancy Исходные направления и срок приёма откликов.
+   */
+  #updateReview(form: HTMLFormElement, vacancy: Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
+    const { salaryFrom, salaryTo, currency, description } = form.elements as VacancyFormElements;
+    const from = parseSalary(salaryFrom.value);
+    const to = parseSalary(salaryTo.value);
+    const details = readEditorDetails(form) as Partial<VacancyFields>;
+    const categoryNames = new Map([...form.querySelectorAll<HTMLInputElement>('[data-category-options] input')]
+      .map(({ value, dataset }) => [Number(value), dataset.categoryName!]));
+    const categories = details.category_ids
+      ? details.category_ids.map((id) => categoryNames.get(id) ?? `Направление №${id} (название недоступно)`)
+      : vacancy.categories ?? [];
+    const format = workLabel('work_format', details.work_format);
+    const employment = workLabel('employment_type', details.employment_type);
+    const schedule = workLabel('work_schedule', details.work_schedule);
+    const experience = workLabel('experience_level', details.experience_level);
+    const deadlineDate = vacancy.apply_until ? Date.parse(vacancy.apply_until) : NaN;
+    const deadline = Number.isFinite(deadlineDate) ? `Приём откликов до ${deadlineFormat.format(deadlineDate)}` : 'Срок приёма не указан';
+    updateEditorSummary(form, {
+      company: this.#company ?? '',
+      logo: this.#logo ? 'Логотип указан' : 'Логотип не загружен',
+      categories: categories.join(', '),
+      'company-direction': [this.#company, categories.join(', ')].filter(Boolean).join(' · '),
+      salary: formatSalary(typeof from === 'number' ? from : null, typeof to === 'number' ? to : null, currency.value),
+      format,
+      employment,
+      schedule,
+      experience,
+      'experience-line': experience ? `Опыт: ${experience}` : '',
+      deadline,
+      'location-format': [details.city, format].filter(Boolean).join(' · '),
+      'employment-schedule': [employment, schedule].filter(Boolean).join(' · '),
+      description: description.value.trim().slice(0, 500),
+    }, categories);
+  }
+
+  /** Меняет доступность публикации на последнем шаге, сохраняя введённые поля. */
+  #updatePublishing(): void {
+    if (!this.#form) { return; }
+    const blocked = this.#id === null && !currentRuntimeConfig().vacancyCreationEnabled;
+    const button = this.#form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+    button.disabled = this.#isSubmitting || (blocked && this.#isPublishStep);
+    const notice = this.#form.querySelector<HTMLElement>('[data-vacancy-creation-notice]');
+    if (notice) {
+      notice.hidden = !blocked;
+      notice.textContent = blocked ? VACANCY_CREATION_DISABLED : '';
+    }
+  }
+
+  /** Обновляет список выбранных направлений, счётчик и доступность флажков. */
+  #updateCategoryLimit(): void {
+    if (!this.#form) { return; }
+    const options = this.#form.querySelector<HTMLElement>('[data-category-options]')!;
+    const checkboxes = [...options.querySelectorAll<HTMLInputElement>('input')];
+    if (!checkboxes.length) { return; }
+    const trigger = this.#form.querySelector<HTMLElement>('[data-category-picker] > summary')!;
+    const hidden = this.#form.elements.namedItem('category_ids') as HTMLInputElement;
+    const hint = this.#form.querySelector<HTMLElement>('[data-category-hint]')!;
+    const limit = currentRuntimeConfig().maxVacancyCategories;
+    const checked = checkboxes.filter((checkbox) => checkbox.checked);
+    const selected = checked.length;
+    const exceeds = selected > limit;
+    trigger.textContent = checked.map((checkbox) => checkbox.labels?.[0]?.textContent).join(', ') || 'Выберите направления';
+    for (const checkbox of checkboxes) { checkbox.disabled = selected >= limit && !checkbox.checked; }
+    options.closest('fieldset')!.setAttribute('aria-invalid', String(exceeds && !hidden.disabled));
+    if (exceeds) {
+      hint.textContent = hidden.disabled
+        ? `Текущий лимит — ${limit}. Сохранённые направления можно оставить.`
+        : `Выбрано ${selected}. Сократите число направлений до ${limit}.`;
+    } else {
+      hint.textContent = `Выбрано ${selected} из ${limit}.`;
+    }
+  }
+
+  /**
+   * Загружает названия и ID тегов, сохраняя выбор при редактировании или восстановлении черновика.
+   * @param vacancy Исходная вакансия.
+   * @param onChange Обновляет предпросмотр после изменения отправляемых направлений.
+   */
+  async #loadCategories(vacancy: VacancyFields, onChange: () => void): Promise<void> {
+    const form = this.#form!;
+    const picker = form.querySelector<HTMLDetailsElement>('[data-category-picker]')!;
+    const trigger = picker.querySelector('summary')!;
+    const options = form.querySelector<HTMLElement>('[data-category-options]')!;
+    const hidden = form.elements.namedItem('category_ids') as HTMLInputElement;
+    const hint = form.querySelector<HTMLElement>('[data-category-hint]')!;
+    const { signal } = this.#abortController;
+    try {
+      const draft: number[] | null = hidden.value ? JSON.parse(hidden.value) : null;
+      const restoredIds = Array.isArray(draft) ? new Set(draft) : null;
+      if (restoredIds) { hidden.disabled = false; }
+      const categories = await getVacancyCategories(signal);
+      if (this.#isDestroyed || form !== this.#form) { return; }
+      if (!categories.length) {
+        hint.textContent = 'Справочник пока пуст';
+        return;
+      }
+      const original = 'categories' in vacancy && Array.isArray(vacancy.categories) ? vacancy.categories : [];
+      const originalIds = new Set(categories.filter(({ name }) => original.includes(name)).map(({ id }) => id));
+      const selectedIds = restoredIds ?? originalIds;
+      for (const { id, name } of categories) {
+        const option = document.createElement('label');
+        option.className = 'vacancy-form__category-option';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = String(id);
+        checkbox.dataset.categoryName = name;
+        checkbox.checked = selectedIds.has(id);
+        option.append(checkbox, name);
+        options.append(option);
+      }
+      this.#updateCategoryLimit();
+      picker.hidden = false;
+      const positionOptions = (): void => {
+        if (!picker.open) { return; }
+        const bounds = trigger.getBoundingClientRect();
+        const above = bounds.top - 14;
+        const below = window.innerHeight - bounds.bottom - 14;
+        const openAbove = below < Math.min(options.scrollHeight, 240) && above > below;
+        picker.classList.toggle('vacancy-form__category-picker_above', openAbove);
+        options.style.setProperty('--category-menu-space', `${Math.max(0, openAbove ? above : below)}px`);
+      };
+      picker.addEventListener('toggle', positionOptions);
+      window.addEventListener('resize', positionOptions, { signal });
+      window.addEventListener('scroll', positionOptions, { passive: true, signal });
+      options.addEventListener('mousedown', (event) => {
+        const target = event.target as Element;
+        if (event.button === 0 && target.closest('label')) {
+          // WebKit иначе переносит фокус за список до того, как флажок получит click.
+          event.preventDefault();
+          if (target instanceof HTMLInputElement) { target.focus({ preventScroll: true }); }
+        }
+      });
+      options.addEventListener('change', () => {
+        const ids = [...options.querySelectorAll<HTMLInputElement>('input:checked')].map((checkbox) => Number(checkbox.value));
+        hidden.value = JSON.stringify(ids);
+        hidden.disabled = this.#id !== null && ids.length === originalIds.size && ids.every((id) => originalIds.has(id));
+        this.#updateCategoryLimit();
+        positionOptions();
+        onChange();
+      });
+      const closeOnOutside = (event: Event): void => {
+        if (picker.open && !picker.contains(event.target as Node)) { picker.open = false; }
+      };
+      document.addEventListener('click', closeOnOutside, { signal });
+      document.addEventListener('focusin', closeOnOutside, { signal });
+      picker.addEventListener('keydown', (event) => {
+        if (!picker.open || event.key !== 'Escape') { return; }
+        event.preventDefault();
+        picker.open = false;
+        trigger.focus();
+      });
+    } catch {
+      if (!this.#isDestroyed && form === this.#form) { hint.textContent = 'Не удалось загрузить направления'; }
+    }
   }
 
   /**
@@ -285,7 +478,7 @@ export default class VacancyFormPage implements Page {
   #snapshot(): string {
     const { title, description, salaryFrom, salaryTo, currency } = this.#form!.elements as VacancyFormElements;
 
-    return JSON.stringify([title, description, salaryFrom, salaryTo, currency].map((field) => field.value.trim()));
+    return JSON.stringify([title, description, salaryFrom, salaryTo, currency].map((field) => field.value.trim()).concat(JSON.stringify(readEditorDetails(this.#form!))));
   }
 
   /**
@@ -314,7 +507,6 @@ export default class VacancyFormPage implements Page {
       }
     }
 
-    if (this.#id === null) { clearCreationDraft('/vacancies/new'); }
     this.#router.navigate(this.#backPath(this.#id), { force: true });
   }
 
@@ -331,6 +523,22 @@ export default class VacancyFormPage implements Page {
   }
 
   /**
+   * Проверяет поле и границы диапазона зарплаты.
+   * @param field Поле текущего шага.
+   * @returns Ошибка или пустая строка.
+   */
+  #fieldError(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string {
+    if (field.name === 'title') { return getVacancyTitleError(field.value); }
+    if (field.name === 'description') { return getVacancyDescriptionError(field.value); }
+    if (field.name !== 'salaryFrom' && field.name !== 'salaryTo') { return ''; }
+    const value = parseSalary(field.value);
+    if (value && typeof value === 'object') { return value.error; }
+    const from = parseSalary((this.#form!.elements as VacancyFormElements).salaryFrom.value);
+    return field.name === 'salaryTo' && typeof from === 'number' && typeof value === 'number' && value < from
+      ? 'Зарплата до не может быть меньше зарплаты от' : '';
+  }
+
+  /**
    * Проверяет поля и показывает ошибки под ними.
    * @returns Поля вакансии или `null`, если есть ошибки.
    */
@@ -340,19 +548,9 @@ export default class VacancyFormPage implements Page {
     const to = parseSalary(salaryTo.value);
     const errors = new Map<HTMLInputElement | HTMLTextAreaElement, string>();
 
-    const titleError = getVacancyTitleError(title.value);
-    const descriptionError = getVacancyDescriptionError(description.value);
-    if (titleError) { errors.set(title, titleError); }
-    if (descriptionError) { errors.set(description, descriptionError); }
-
-    if (typeof from === 'object' && from !== null) {
-      errors.set(salaryFrom, from.error);
-    }
-
-    if (typeof to === 'object' && to !== null) {
-      errors.set(salaryTo, to.error);
-    } else if (typeof from === 'number' && typeof to === 'number' && to < from) {
-      errors.set(salaryTo, 'Зарплата до не может быть меньше зарплаты от');
+    for (const field of [title, description, salaryFrom, salaryTo]) {
+      const error = this.#fieldError(field);
+      if (error) { errors.set(field, error); }
     }
 
     for (const field of [title, description, salaryFrom, salaryTo]) {
@@ -364,7 +562,15 @@ export default class VacancyFormPage implements Page {
       return null;
     }
 
+    if (!validateEditorDetails(this.#form!)) { return null; }
+    const details = readEditorDetails(this.#form!);
+    const limit = currentRuntimeConfig().maxVacancyCategories;
+    if (Array.isArray(details.category_ids) && details.category_ids.length > limit) {
+      showToast(`Выберите не больше ${limit} направлений на первом шаге`, 'error');
+      return null;
+    }
     return {
+      ...details,
       title: title.value.trim(),
       description: description.value.trim(),
       salary_from: from as number | null,
@@ -382,6 +588,10 @@ export default class VacancyFormPage implements Page {
     }
 
     hideToast();
+    if (this.#id === null && !currentRuntimeConfig().vacancyCreationEnabled) {
+      showToast(VACANCY_CREATION_DISABLED, 'error');
+      return;
+    }
 
     const fields = this.#validate();
 
@@ -393,6 +603,7 @@ export default class VacancyFormPage implements Page {
 
     this.#isSubmitting = true;
     setLoading(button, true);
+    this.#updatePublishing();
 
     let id = this.#id;
 
@@ -404,6 +615,11 @@ export default class VacancyFormPage implements Page {
       }
     } catch (error) {
       if (this.#isDestroyed) { return; }
+      if (this.#id === null && isFeatureDisabledError(error)) {
+        reportDisabledFeature('vacancyCreationEnabled');
+        showToast(VACANCY_CREATION_DISABLED, 'error');
+        return;
+      }
       if (this.#id === null && await showMissingProfile(error, 'employer', this.#abortController.signal, this.#form)) { return; }
       if (this.#isDestroyed) { return; }
       showToast(this.#getSubmitError(error), 'error');
@@ -411,6 +627,7 @@ export default class VacancyFormPage implements Page {
     } finally {
       this.#isSubmitting = false;
       setLoading(button, false);
+      if (!this.#isDestroyed) { this.#updatePublishing(); }
     }
 
     if (!this.#isDestroyed) {

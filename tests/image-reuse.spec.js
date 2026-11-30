@@ -25,7 +25,7 @@ async function setup(page, { count = 13, delayed = false, broken = false, missin
   }));
   await page.setViewportSize({ width: 1440, height: 1800 });
   await page.route('**/api/**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
+    const { pathname: path, searchParams } = new URL(route.request().url());
     if (path.endsWith('/avatar')) {
       state.requests.push(path);
       if (delayed) { await ready; }
@@ -34,7 +34,11 @@ async function setup(page, { count = 13, delayed = false, broken = false, missin
     let data = [];
     if (path === '/api/me') { data = { id: 5, role: 'employer' }; }
     if (path === '/api/employers/5') { data = { user_id: 5, company_name: 'Компания', description: '', website: '', logo_url: null }; }
-    if (path === '/api/employer/applications') { data = applicants; }
+    if (path === '/api/employer/applications') {
+      const query = (searchParams.get('query') ?? '').toLowerCase();
+      data = applicants.filter((item) => [item.first_name, item.last_name, item.vacancy_title, item.resume_title]
+        .some((label) => label.toLowerCase().includes(query)));
+    }
     return route.fulfill({ json: { data } });
   });
   return state;
@@ -59,6 +63,7 @@ async function searchImmediately(page, value) {
 test('поиск и возврат на страницу сохраняют загруженные аватарки без мигания', async ({ page }) => {
   const state = await setup(page);
   await page.goto('/applicants');
+  await page.getByRole('button', { name: 'Карточки' }).click();
   await expect(page.locator('.applicant-card__avatar img')).toHaveCount(12);
   await expect.poll(() => page.locator('.applicant-card__avatar img').evaluateAll((images) =>
     images.every((image) => image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1'))).toBe(true);
@@ -92,7 +97,7 @@ for (const broken of [false, true]) {
       await expect(avatar).toHaveClass(/image-frame_loading/);
       await expect(avatar.locator('span')).toBeHidden();
       await page.locator('#applicants-query').fill('Иван');
-      await page.getByRole('button', { name: 'Найти', exact: true }).click();
+      await page.locator('#applicants-query').press('Enter');
       await expect(avatar).toHaveClass(/image-frame_loading/);
       await expect(avatar.locator('span')).toBeHidden();
       expect(state.requests).toHaveLength(1);

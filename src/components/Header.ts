@@ -1,5 +1,5 @@
-import { getEmployer, getSeeker, logout, profileImageURL } from '../api';
-import { mountImage, onProfileImageChange } from './profile-images';
+import { getEmployer, getSeeker, logout, profileImageURL, type Employer, type Seeker, type UserRole } from '../api';
+import { getCompanyInitial, getProfileInitials, mountImage, onProfileAvatarChange } from './profile-images';
 import { APP_NAME } from '../config';
 import { isProfileComplete } from '../profile-required';
 import { getCurrentUser, isAuthorized, onSessionChange } from '../session';
@@ -8,11 +8,11 @@ import { confirmAction } from './Modal';
 import { showToast } from './toast';
 
 const LINKS = [{ title: 'Вакансии', href: '/' }];
-const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }];
+const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }, { title: 'Мои отклики', href: '/my/applications' }];
 const EMPLOYER_LINKS = [
   ...LINKS,
   { title: 'Мои вакансии', href: '/my/vacancies' },
-  { title: 'Соискатели', href: '/applicants' },
+  { title: 'Отклики', href: '/applicants' },
 ];
 
 /**
@@ -21,6 +21,8 @@ const EMPLOYER_LINKS = [
 export default class Header {
   #container!: HTMLElement;
   #imageRequest: AbortController | null = null;
+  #savedImageURL = '';
+  #previewImageURL: string | null = null;
 
   /**
    * Рисует шапку в контейнер и перерисовывает её при входе и выходе пользователя.
@@ -51,12 +53,23 @@ export default class Header {
     });
 
     onSessionChange(() => this.#update());
-    onProfileImageChange(({ id, role, url }) => {
+    onProfileAvatarChange((change, remote) => {
       const user = getCurrentUser();
       const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
-      if (user?.id === id && user.role === role && avatar) {
+      if (user?.id !== change.id || user.role !== change.role || !avatar) { return; }
+      if ('url' in change) {
         this.#imageRequest?.abort();
-        mountImage(avatar, url, avatar.dataset.initials || { role });
+        this.#savedImageURL = change.url;
+        if (!remote) { this.#previewImageURL = null; }
+        this.#renderAvatar(avatar, user.role);
+      } else if ('previewUrl' in change) {
+        this.#previewImageURL = change.previewUrl;
+        this.#renderAvatar(avatar, user.role);
+      } else {
+        avatar.dataset.initials = change.initials;
+        const placeholder = avatar.querySelector('span')!;
+        placeholder.className = '';
+        placeholder.textContent = change.initials;
       }
     });
     this.#update();
@@ -70,9 +83,11 @@ export default class Header {
     const role = getCurrentUser()?.role;
     const links = role === 'seeker' ? SEEKER_LINKS : role === 'employer' ? EMPLOYER_LINKS : LINKS;
 
+    this.#savedImageURL = '';
+    this.#previewImageURL = null;
     this.#container.innerHTML = template({ appName: APP_NAME, links, isAuthorized: isAuthorized(), isCompany: role === 'employer' });
     const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
-    if (avatar) { mountImage(avatar, '', role ? { role } : '?'); }
+    if (avatar) { this.#renderAvatar(avatar, role); }
     this.#imageRequest?.abort();
     this.#imageRequest = new AbortController();
     void this.#loadImage(this.#imageRequest.signal);
@@ -88,15 +103,26 @@ export default class Header {
     try {
       const profile = user.role === 'employer' ? await getEmployer(user.id, { signal }) : await getSeeker(user.id, { signal });
       if (signal.aborted || !isProfileComplete(profile, user.id, user.role)) { return; }
-      const name = 'company_name' in profile ? profile.company_name : `${profile.first_name} ${profile.last_name}`;
-      const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word.charAt(0)).join('').toUpperCase();
-      const url = profileImageURL('company_name' in profile ? profile.logo_url : profile.avatar_url);
       const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
       if (avatar) {
-        avatar.dataset.initials = initials;
-        mountImage(avatar, url, initials || { role: user.role });
+        const employer = user.role === 'employer' ? profile as Employer : null;
+        const seeker = user.role === 'seeker' ? profile as Seeker : null;
+        avatar.dataset.initials ??= employer
+          ? getCompanyInitial(employer.company_name)
+          : getProfileInitials(seeker?.first_name, seeker?.last_name);
+        this.#savedImageURL = profileImageURL(employer?.logo_url ?? seeker?.avatar_url);
+        this.#renderAvatar(avatar, user.role);
       }
     } catch { /* Меню доступно и при незаполненном или недоступном профиле. */ }
+  }
+
+  /**
+   * Показывает предпросмотр открытой формы или сохранённое изображение.
+   * @param avatar Кнопка меню профиля.
+   * @param role Роль текущего пользователя.
+   */
+  #renderAvatar(avatar: HTMLElement, role: UserRole | null | undefined): void {
+    mountImage(avatar, this.#previewImageURL ?? this.#savedImageURL, avatar.dataset.initials || (role ? { role } : '?'));
   }
 
   /**

@@ -1,0 +1,9 @@
+<ol class="profile__timeline">
+  {{#each history}}
+    <li class="profile__caption">
+      {{#if date}}<time datetime="{{timestamp}}">{{date}}</time> · {{/if}}{{title}}
+      {{#if reason}}<p class="profile__text">Причина отказа — {{reason}}</p>{{/if}}
+      {{#if comment}}<p class="profile__text">{{comment}}</p>{{/if}}
+    </li>
+  {{/each}}
+</ol>

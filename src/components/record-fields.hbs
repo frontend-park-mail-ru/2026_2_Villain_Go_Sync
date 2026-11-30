@@ -1,0 +1,16 @@
+<div class="editor__record">
+  {{#each fields}}
+    {{#if isCheckbox}}
+      <label class="editor__checkbox">
+        <input data-record-field="{{key}}" type="checkbox" {{#if checked}}checked{{/if}}>
+        {{label}}
+      </label>
+    {{else}}
+      <label class="field">{{label}}
+        <input class="field__input" data-record-field="{{key}}" type="{{type}}" value="{{value}}" {{#if isCompletionYear}}min="1" max="9999" step="1"{{/if}}>
+        <span class="field__message" aria-live="polite"></span>
+      </label>
+    {{/if}}
+  {{/each}}
+  <button class="button button_outline button_outline_danger" type="button" data-remove-record>Удалить запись</button>
+</div>

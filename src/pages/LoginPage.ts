@@ -1,4 +1,5 @@
-import { login } from '../api';
+import { ApiError, fetchCurrentUser, login } from '../api';
+import { authPath } from '../auth-flow';
 import { initPasswordToggles, setFieldError, setFieldInvalid, setLoading } from '../components/form';
 import { hideToast, showToast } from '../components/toast';
 import type { Page, PageProps } from '../router';
@@ -23,6 +24,7 @@ export default class LoginPage implements Page {
   #router: Router;
   #isSubmitting = false;
   #isDestroyed = false;
+  #awaitingSession = false;
 
   /**
    * @param props Параметры страницы.
@@ -37,7 +39,7 @@ export default class LoginPage implements Page {
    * @param container Контейнер страницы.
    */
   render(container: HTMLElement): void {
-    container.innerHTML = template();
+    container.innerHTML = template({ registerPath: authPath('/register') });
 
     const form = container.querySelector<HTMLFormElement>('.auth__form')!;
 
@@ -74,7 +76,7 @@ export default class LoginPage implements Page {
     setFieldInvalid(email, Boolean(emailError));
     setFieldInvalid(password, Boolean(passwordError));
 
-    if (emailError || passwordError) {
+    if (!this.#awaitingSession && (emailError || passwordError)) {
       showToast(emailError || passwordError, 'error');
       return;
     }
@@ -85,12 +87,20 @@ export default class LoginPage implements Page {
     setLoading(button, true);
 
     try {
-      await login({ email: email.value.trim(), password: password.value });
+      if (!this.#awaitingSession) {
+        await login({ email: email.value.trim(), password: password.value });
+        this.#awaitingSession = true;
+      }
+      await fetchCurrentUser();
     } catch (error) {
-      if (!this.#isDestroyed) { showToast((error as Error).message, 'error'); }
+      if (error instanceof ApiError && error.status === 401) { this.#awaitingSession = false; }
+      if (!this.#isDestroyed) {
+        showToast(this.#awaitingSession ? 'Не удалось подтвердить вход. Повторите проверку сессии.' : (error as Error).message, 'error');
+      }
       return;
     } finally {
       this.#isSubmitting = false;
+      button.dataset.label = this.#awaitingSession ? 'Повторить проверку входа' : 'Войти';
       setLoading(button, false);
     }
 

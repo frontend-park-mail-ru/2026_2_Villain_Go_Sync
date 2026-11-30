@@ -1,6 +1,7 @@
 <dialog class="modal modal_wide" aria-labelledby="application-title">
   <div class="modal__content">
     <h2 class="modal__title" id="application-title">Откликнуться на вакансию</h2>
+    <p class="modal__text" data-applications-notice role="status" hidden></p>
 
     {{#if resumes.length}}
       <form class="application" method="dialog" novalidate>
@@ -50,7 +51,7 @@
       </div>
       <div class="modal__actions">
         <button class="button button_outline modal__button" type="button" data-result="cancel">Отмена</button>
-        <a class="button button_secondary application__create" href="/resumes/new" data-result="cancel">Создать резюме</a>
+        <a class="button button_secondary application__create" href="{{createPath}}" data-result="cancel">Создать резюме</a>
       </div>
     {{/if}}
   </div>

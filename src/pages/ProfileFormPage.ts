@@ -1,5 +1,7 @@
-import { mountProfileImage } from '../components/ProfileImage';
-import { mountPendingProfileImage, type PendingProfileImage } from '../components/PendingProfileImage';
+import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
+import { mountFormSteps } from '../components/form-steps';
+import { mountProfileImage, type ProfileImageEditor } from '../components/ProfileImage';
+import { getCompanyInitial, getProfileInitials, notifyProfileAvatarChange } from '../components/profile-images';
 import { isProfileForUser, profileReturnPath } from '../profile-required';
 import {
   ApiError,
@@ -49,11 +51,12 @@ export default class ProfileFormPage implements Page {
   #container!: HTMLElement;
   #form: HTMLFormElement | null = null;
   #isCompany = false;
+  #profileExists = false;
   /** Значения полей при открытии формы — чтобы понять, есть ли несохранённые изменения. */
   #initialValues = '';
   #isSubmitting = false;
   #isDestroyed = false;
-  #pendingImage: PendingProfileImage | null = null;
+  #imageEditor: ProfileImageEditor | null = null;
 
   /**
    * @param props Параметры страницы.
@@ -117,11 +120,11 @@ export default class ProfileFormPage implements Page {
   }
 
   /**
-   * Сообщает роутеру о несохранённых текстовых полях.
+   * Сообщает роутеру о несохранённых полях и изменении изображения.
    * @returns Есть ли изменения формы.
    */
   hasUnsavedChanges(): boolean {
-    return this.#form !== null && (this.#snapshot() !== this.#initialValues || Boolean(this.#pendingImage?.hasChanges()));
+    return this.#form !== null && (this.#snapshot() !== this.#initialValues || Boolean(this.#imageEditor?.hasChanges()));
   }
 
   /**
@@ -133,7 +136,7 @@ export default class ProfileFormPage implements Page {
 
     this.#isCompany = user?.role === 'employer';
 
-    const heading = this.#isCompany ? 'Профиль компании' : 'Профиль';
+    const heading = this.#isCompany ? 'Редактирование компании' : 'Редактирование профиля';
 
     if (!user || user.id === null || user.role === null) {
       this.#form = null;
@@ -166,22 +169,33 @@ export default class ProfileFormPage implements Page {
       profile = null;
     }
 
+    if (signal.aborted) { return; }
     if (!isProfileForUser(profile, user.id)) { profile = null; }
+    this.#profileExists = profile !== null;
     this.#container.innerHTML = template({ heading, profile, isCompany: this.#isCompany });
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
+    mountEditorDetails(this.#form!, profile ?? {});
     this.#initialValues = this.#snapshot();
     updateTextFields(this.#form!, PROFILE_FIELD_LIMITS, getProfileFieldError);
     for (const name of ['phone', 'website'] as const) {
       const field = (this.#form!.elements as ProfileFormElements)[name];
       if (field) { setFieldError(field, getProfileFieldError(name, field.value)); }
     }
-    const container = document.createElement('div');
-    this.#form!.prepend(container);
-    if (profile) {
-      mountProfileImage(container, { id: user.id, role: user.role }, this.#isCompany ? (profile as Employer).logo_url : (profile as Seeker).avatar_url, signal);
+    const container = this.#form!.querySelector<HTMLElement>('[data-image-editor]')!;
+    if (this.#isCompany) {
+      const preview = (): void => {
+        for (const display of this.#form!.querySelectorAll<HTMLElement>('[data-value]')) {
+          const field = this.#form!.elements.namedItem(display.dataset.value!) as HTMLInputElement;
+          display.textContent = field.value;
+        }
+      };
+      preview();
+      this.#form!.addEventListener('input', preview);
     } else {
-      this.#pendingImage = mountPendingProfileImage(container, { id: user.id, role: user.role }, signal);
+      mountFormSteps(this.#form!, (field) => getProfileFieldError(field.name as keyof typeof PROFILE_FIELD_LIMITS | 'phone', field.value));
     }
+    const imagePath = this.#isCompany ? (profile as Employer | null)?.logo_url : (profile as Seeker | null)?.avatar_url;
+    this.#imageEditor = mountProfileImage(container, { id: user.id, role: user.role }, imagePath, signal);
   }
 
   /**
@@ -189,7 +203,7 @@ export default class ProfileFormPage implements Page {
    * @returns Значения полей без пробелов по краям.
    */
   #snapshot(): string {
-    const fields = [...this.#form!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="file"]), textarea')];
+    const fields = [...this.#form!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[name]:not([type="file"]), textarea[name], select[name]')];
 
     return JSON.stringify(fields.map((field) => field.value.trim()));
   }
@@ -198,6 +212,7 @@ export default class ProfileFormPage implements Page {
    * Уходит на страницу профиля; если в форме есть изменения, сначала спрашивает подтверждение.
    */
   async #cancel(): Promise<void> {
+    if (this.#isSubmitting) { return; }
     if (this.hasUnsavedChanges()) {
       const isConfirmed = await confirmAction({
         title: 'Отменить изменения?',
@@ -216,38 +231,50 @@ export default class ProfileFormPage implements Page {
 
   /**
    * Проверяет поля и показывает ошибки под ними.
-   * @returns Сохранение профиля или `null`, если есть ошибки.
+   * @returns Действие, которое сохраняет профиль и возвращает инициалы, или `null` при ошибке проверки.
    */
-  #validate(): (() => Promise<void>) | null {
+  #validate(): (() => Promise<string>) | null {
+    if (!validateEditorDetails(this.#form!)) { return null; }
     const elements = this.#form!.elements as ProfileFormElements;
     const value = (field?: HTMLInputElement | HTMLTextAreaElement): string => field?.value.trim() ?? '';
     let firstInvalid: HTMLInputElement | HTMLTextAreaElement | null = null;
-    for (const field of this.#form!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="file"]), textarea')) {
+    for (const field of this.#form!.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[name]:not([type="file"]), textarea[name], select[name]')) {
+      if (field.hasAttribute('data-extra')) { continue; }
       const error = getProfileFieldError(field.name as keyof typeof PROFILE_FIELD_LIMITS | 'phone' | 'website', field.value);
       setFieldError(field, error);
       if (error) { firstInvalid ??= field; }
     }
     if (firstInvalid) { firstInvalid.focus(); return null; }
 
+    const { signal } = this.#abortController;
     if (this.#isCompany) {
       const { companyName, website } = elements as Required<ProfileFormElements>;
       const normalizedWebsite = normalizeWebsite(value(website));
 
-      return () =>
-        saveEmployerProfile({
-          company_name: value(companyName),
+      return async () => {
+        const name = value(companyName);
+        await saveEmployerProfile({
+          ...readEditorDetails(this.#form!),
+          company_name: name,
           description: value(elements.description),
           website: normalizedWebsite ?? '',
-        });
+        }, signal);
+        return getCompanyInitial(name);
+      };
     } else {
       const { firstName, lastName, phone } = elements as Required<ProfileFormElements>;
-      return () =>
-        saveSeekerProfile({
-          first_name: value(firstName),
-          last_name: value(lastName),
+      return async () => {
+        const first = value(firstName);
+        const last = value(lastName);
+        await saveSeekerProfile({
+          ...readEditorDetails(this.#form!),
+          first_name: first,
+          last_name: last,
           phone: value(phone),
           description: value(elements.description),
-        });
+        }, signal);
+        return getProfileInitials(first, last);
+      };
     }
   }
 
@@ -267,21 +294,42 @@ export default class ProfileFormPage implements Page {
       return;
     }
 
-    const button = this.#form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+    const user = getCurrentUser();
+    const form = this.#form;
+    const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+    const values = this.#snapshot();
 
     this.#isSubmitting = true;
+    form.inert = true;
     setLoading(button, true);
 
     try {
-      await save();
-      if (this.#isDestroyed) { return; }
-      this.#initialValues = this.#snapshot();
-      if (this.#pendingImage && !(await this.#pendingImage.save())) { return; }
+      if (!this.#profileExists || values !== this.#initialValues) {
+        const initials = await save();
+        if (this.#isDestroyed) { return; }
+        this.#profileExists = true;
+        this.#initialValues = values;
+        if (user && user.id !== null && user.role !== null) {
+          notifyProfileAvatarChange({ id: user.id, role: user.role, initials });
+        }
+      }
+      if (this.#imageEditor && !(await this.#imageEditor.save())) {
+        queueMicrotask(() => {
+          if (this.#isDestroyed) { return; }
+          this.#form?.querySelector<HTMLButtonElement>('[data-step]')?.click();
+          this.#form?.querySelector<HTMLInputElement>('#profile-image')?.focus();
+        });
+        return;
+      }
     } catch {
-      if (!this.#isDestroyed) { showToast('Не удалось сохранить профиль. Попробуйте ещё раз', 'error'); }
+      if (!this.#isDestroyed) {
+        showToast('Не удалось сохранить профиль. Попробуйте ещё раз', 'error');
+        queueMicrotask(() => button.focus());
+      }
       return;
     } finally {
       this.#isSubmitting = false;
+      form.inert = false;
       setLoading(button, false);
     }
 

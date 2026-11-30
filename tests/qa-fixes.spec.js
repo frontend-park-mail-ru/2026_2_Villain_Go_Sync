@@ -1,3 +1,4 @@
+import { saveEditor } from './editor-steps.js';
 import { test, expect } from '@playwright/test';
 
 /**
@@ -104,6 +105,21 @@ test('Назад/Вперёд сохраняют согласованность 
   await expect(page.locator('[name=title]')).toHaveValue('');
 });
 
+test('Назад после редиректа гостя показывает страницу входа', async ({ page }) => {
+  await fixture(page, null);
+  await page.goto('/profile');
+  await expect(page).toHaveURL('/login');
+  await page.locator('#page a[href="/register"]').click();
+  await expect(page).toHaveURL('/register');
+  await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/login');
+  await expect(page.getByRole('heading', { name: 'Войти в HireNoon' })).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL('/register');
+  await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
+});
+
 test('перезагрузка изменённой формы вызывает системное подтверждение', async ({ page }) => {
   await fixture(page);
   await page.goto('/resumes/new');
@@ -142,7 +158,7 @@ test('ошибка сервера при refresh не уничтожает со�
   await page.locator('[name=firstName]').fill('Новое имя');
   state.refreshStatus = 500;
   await page.route('**/api/profile/seeker', (route) => route.fulfill({ status: 401, json: { error: 'unauthorized' } }));
-  await page.locator('button[type=submit]').click();
+  await saveEditor(page);
   await expect(page.getByText('Не удалось сохранить профиль. Попробуйте ещё раз')).toBeVisible();
   await expect(page).toHaveURL('/profile/edit');
   await expect(page.locator('[name=firstName]')).toHaveValue('Новое имя');
@@ -168,6 +184,7 @@ test('декодирование текста не превращает его �
   state.letter = '&amp; — исходный текст письма';
   await page.goto('/applicants');
   await expect(page.locator('.applicant-card__detail').first()).toHaveText('Вакансия: <img src=x onerror="window.qaXSS=1">');
+  await page.getByRole('button', { name: 'Карточки' }).click();
   await page.locator('summary').click();
   await expect(page.locator('.applicant-card__letter p')).toHaveText(state.letter);
   expect(await page.evaluate(() => window.qaXSS)).toBeUndefined();
@@ -198,10 +215,31 @@ for (const width of [320, 375, 768, 1440]) {
     state.company = 'ОченьДлинноеНазваниеКомпанииБезПробелов'.repeat(30);
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/vacancies/1');
-    await expect(page.locator('.detail__subtitle')).toBeVisible();
+    await expect(page.locator('.detail__subtitle').first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+test.describe('мобильная шапка гостя', () => {
+  test.use({ viewport: { width: 320, height: 800 }, isMobile: true, hasTouch: true });
+
+  test('кнопка регистрации помещается на 320px и открывает форму', async ({ page }) => {
+    await fixture(page, null);
+    await page.goto('/');
+
+    const header = page.locator('.header');
+    const register = header.getByRole('link', { name: 'Зарегистрироваться' });
+    await expect(register).toBeVisible();
+    await page.evaluate(async () => { await document.fonts.ready; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await expect(header.getByRole('link', { name: 'Войти', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(register).toBeInViewport({ ratio: 1 });
+
+    await register.tap();
+    await expect(page).toHaveURL('/register');
+    await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
+  });
+});
 
 test('слишком большое письмо остаётся в форме и не отправляется', async ({ page }) => {
   const state = await fixture(page);
@@ -211,11 +249,11 @@ test('слишком большое письмо остаётся в форме 
   await page.getByRole('dialog').getByRole('button', { name: 'Откликнуться', exact: true }).click();
   await expect(page.locator('[name=coverLetter]')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Сократите письмо до 10 000 символов')).toBeVisible();
-  expect(state.requests.some((request) => request.path.endsWith('/applications'))).toBe(false);
+  expect(state.requests.some((request) => request.method === 'POST' && request.path.endsWith('/applications'))).toBe(false);
   await page.locator('[name=coverLetter]').fill('Я'.repeat(10000));
   await page.getByRole('dialog').getByRole('button', { name: 'Откликнуться', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(state.requests.filter((request) => request.path.endsWith('/applications'))).toHaveLength(1);
+  expect(state.requests.filter((request) => request.method === 'POST' && request.path.endsWith('/applications'))).toHaveLength(1);
 });
 
 test('переключатель пароля сообщает актуальное действие', async ({ page }) => {

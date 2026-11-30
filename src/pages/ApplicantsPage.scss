@@ -1,3 +1,11 @@
+@use '../styles/mixins' as *;
+
+.applicant-card__name a,
+.applicants__table .applicant-card__identity a {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
 .applicants {
   display: flex;
   flex-direction: column;
@@ -14,44 +22,46 @@
     line-height: 40px;
   }
 
-  &__search,
-  &__search-loading {
-    display: flex;
+  &__search {
+    display: grid;
+    grid-template-columns: 3fr 7fr 1.7fr auto;
     align-items: flex-end;
     gap: 16px;
+
+    > * { min-width: 0; }
+
+    &[hidden] { display: none; }
+
+    &[inert] > * {
+      appearance: none;
+      border-color: transparent;
+      color: transparent;
+      background: var(--color-skeleton);
+    }
+
+    &[inert] input::placeholder { color: transparent; }
+
+    @media (max-width: 900px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+
+      input { padding-inline: 12px; }
+    }
+
+    @media (max-width: 480px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      [name='vacancy'], input { grid-column: 1 / -1; }
+    }
   }
 
-  &__search[hidden] {
-    display: none;
-  }
-
-  &__search-field {
-    width: 320px;
-    min-width: 0;
-  }
-
-  &__search-button {
-    flex: none;
-    --icon: url('/images/search.svg');
-  }
-
-  // Пока идёт загрузка, вместо подписи «Поиск» остаётся пустое место той же высоты.
-  &__search-loading {
-    padding-top: 32px;
-  }
-
-  &__search-skeleton {
-    width: 320px;
-    min-width: 0;
-    height: 48px;
-    border-radius: var(--radius);
-  }
-
-  &__search-button-skeleton {
-    flex: none;
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius);
+  &__loading-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   &__content {
@@ -78,23 +88,13 @@
   border-radius: var(--radius);
   background: var(--color-surface);
 
-  &_skeleton {
-    min-height: 318px;
-    padding: 24px;
-  }
+  &_skeleton { pointer-events: none; }
 
   &__summary {
     display: flex;
     flex-direction: column;
     gap: 16px;
     min-width: 0;
-  }
-
-  &__meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
   }
 
   &__status {
@@ -132,13 +132,6 @@
     }
   }
 
-  &__date {
-    font-size: 14px;
-    line-height: 20px;
-    white-space: nowrap;
-    color: var(--color-text-muted);
-  }
-
   &__identity {
     display: flex;
     align-items: center;
@@ -146,14 +139,18 @@
     min-width: 0;
   }
 
-  &__avatar {
-    display: flex;
+  &__avatar,
+  &__skeleton-avatar {
     flex: none;
-    align-items: center;
-    justify-content: center;
     width: 48px;
     height: 48px;
     border-radius: 50%;
+  }
+
+  &__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-weight: 500;
     line-height: 24px;
     color: var(--color-text-on-color);
@@ -191,38 +188,25 @@
     width: 176px;
   }
 
-  &__skeleton-name {
-    width: 280px;
-    max-width: 100%;
-    height: 28px;
-    margin: 10px 0;
-  }
+  &__skeleton-name { width: min(96px, 100%); height: 16px; }
 
   &__skeleton-line {
     width: 100%;
-    height: 24px;
+    height: 16px;
 
-    &_short {
-      width: 320px;
-      max-width: 100%;
-    }
+    &_short { width: 75%; }
   }
 
-  &__skeleton-date {
-    width: 136px;
-    height: 20px;
-  }
+  &__skeleton-date { width: 64px; height: 14px; }
 
   &__skeleton-status {
-    width: 112px;
+    width: 80px;
     height: 32px;
+    margin-left: auto;
   }
 
-  &__skeleton-button {
-    align-self: flex-end;
-    width: 160px;
-    height: 48px;
-  }
+  &__skeleton-action { width: 24px; height: 24px; }
+  &__skeleton-link { width: min(144px, 100%); height: 16px; }
 }
 .applicant-card__letter {
   overflow-wrap: anywhere;
@@ -230,3 +214,107 @@
   summary { cursor: pointer; }
   p { white-space: pre-wrap; margin-top: 8px; }
 }
+
+.applicants {
+  gap: 24px;
+  &__heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  &__heading p, &__count { margin: 0; color: var(--color-text-muted); }
+  &__count-skeleton { width: min(256px, 100%); height: 16px; margin-block: 3px; }
+  &__views { display: flex; padding: 4px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+  &__views button { padding: 12px; border: 0; border-radius: var(--radius-small); font: inherit; color: inherit; background: transparent; cursor: pointer; }
+  &__views [aria-pressed=true] { color: white; background: var(--color-accent); }
+  &__board { display: grid; grid-template-columns: repeat(5, minmax(210px, 1fr)); gap: 16px; overflow-x: auto; }
+  &__board_compact {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+
+    .applicant-card__detail { white-space: normal; overflow-wrap: anywhere; }
+    .applicant-card__bottom { flex-wrap: wrap; gap: 4px; }
+    .applicant-card__bottom .button { padding-inline: 12px; }
+  }
+  &__table-wrap { overflow: auto; }
+  &__table { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); width: 100%; padding: 16px; text-align: left; font-size: 14px; overflow-wrap: anywhere; }
+  &__table th, &__table td { padding: 14px 8px; border-bottom: 1px solid var(--color-border); }
+  &__table td > .skeleton { max-width: 96px; }
+  &__table .applicant-card__skeleton-action { width: 96px; height: 32px; }
+  &__table-label { display: none; }
+
+  @include mobile {
+    &__table {
+      display: block;
+      padding: 0;
+
+      thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      tbody { display: block; }
+      tbody tr { display: grid; gap: 8px; padding: 16px; }
+      tbody tr + tr { border-top: 1px solid var(--color-border); }
+      td { display: block; padding: 0; border: 0; }
+      td .button { padding-inline: 0; }
+    }
+
+    &__table-label { display: inline; color: var(--color-text-muted); }
+  }
+}
+.pipeline {
+  display: flex; flex-direction: column; padding: 12px; gap: 12px; min-width: 0; border: 1px solid var(--color-border);
+  border-radius: var(--radius); background: #fbf1ea;
+  > h2 { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 16px; }
+  > h2 span { padding: 2px 8px; border-radius: 6px; font-size: 13px; background: var(--color-surface); }
+  > h2 .pipeline__count-skeleton { width: 24px; height: 26px; background: var(--color-skeleton); }
+  &_new { background: #e8f1ff; }
+  &_accepted { background: var(--color-accent-soft); }
+  &_rejected { background: #e8ddd7; }
+  &__cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  &__empty { margin: 0; padding: 12px; color: var(--color-text-muted); }
+
+  &_desktop {
+    height: clamp(480px, calc(100dvh - 380px), 740px);
+
+    .pipeline__cards { overflow-y: auto; overflow-x: hidden; }
+    .applicant-card { position: relative; min-width: 0; min-height: 228px; padding: 12px; gap: 8px; }
+    .applicant-card:hover, .applicant-card:focus-within { border-color: var(--color-accent); }
+    .applicant-card__avatar, .applicant-card__skeleton-avatar { width: 36px; height: 36px; font-size: 12px; }
+    .applicant-card__letter, .applicant-card__button { display: none; }
+    .applicant-card__details { padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-muted); }
+    .applicant-card__bottom { border: 0; }
+    .applicant-card__bottom button::after { content: ''; position: absolute; inset: 0; }
+    .applicant-card__identity { flex-wrap: wrap; gap: 6px; }
+    .applicant-card__status { display: none; }
+    .applicant-card__name { font-size: 14px; }
+    .applicant-card__name a { position: relative; z-index: 1; }
+  }
+}
+.applicant-card {
+  &__identity { flex-wrap: wrap; }
+  &__status { margin-left: auto; font-size: 12px; }
+  &__bottom { display: flex; align-items: center; justify-content: space-between; margin-top: auto; border-top: 1px solid var(--color-border); color: var(--color-text-muted); }
+  &__bottom .icon-button::before { content: none; }
+  &__button { color: var(--color-accent); width: auto; font-size: 14px; }
+}
+
+.candidate-preview {
+  position: fixed;
+  width: min(528px, calc(100vw - 32px));
+  max-height: calc(100dvh - 160px);
+  inset: 136px max(var(--page-padding), calc((100vw - var(--content-width)) / 2 + var(--page-padding))) auto auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+  .modal__content { gap: 16px; padding: 24px; }
+  &__heading { display: flex; align-items: center; gap: 16px; }
+  &__letter { padding: 16px; background: var(--color-surface-hover); border: 1px solid var(--color-border); border-radius: var(--radius); }
+  p, h3 { margin: 0; }
+  h3 { margin-bottom: 8px; }
+  &__label, section p { color: var(--color-text-muted); font-size: 14px; }
+  [data-resume-summary] { max-height: 160px; overflow: auto; }
+  @include mobile { inset: 16px 16px auto auto; max-height: calc(100dvh - 32px); }
+}
+
+.candidate-preview__form { display: grid; gap: 12px; }
+.candidate-preview__form [hidden] { display: none; }

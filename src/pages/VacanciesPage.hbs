@@ -1,18 +1,22 @@
 <section class="vacancies">
   <div>
-    <h1 class="vacancies__title">Вакансии</h1>
-    <p class="vacancies__subtitle">Найдите работу, которая подходит именно вам.</p>
+    {{#if employerId}}
+      <h1 class="vacancies__title">Вакансии компании</h1>
+      <a href="/employers/{{employerId}}">К профилю компании</a>
+    {{else}}
+      <h1 class="vacancies__title">Вакансии</h1>
+      <p class="vacancies__subtitle">Найдите работу, которая подходит именно вам.</p>
+    {{/if}}
   </div>
 
   <form class="vacancies__search" novalidate>
     <div class="field vacancies__search-field">
-      <label class="field__label" for="vacancies-query">Поиск вакансий</label>
       <input
         class="field__input"
         id="vacancies-query"
         name="query"
-        type="search"
-        placeholder="Название или описание вакансии"
+        type="search" aria-label="Поиск вакансий"
+        placeholder="Должность, компания"
       />
     </div>
     <button
@@ -20,13 +24,21 @@
       type="submit"
       aria-label="Найти"
     ></button>
+    <button class="button button_outline list-filter-trigger" type="button" data-filters>Фильтры</button>
   </form>
 
-  <div class="chips vacancies__filters">
-    {{#each filters}}
-      <button class="chip" type="button">{{this}}</button>
-    {{/each}}
+  <div data-catalog-categories>
+    <div class="chips vacancies__filters" role="group" aria-label="Категории вакансий"></div>
+    <details class="vacancies__all-categories" hidden>
+      <summary class="button button_outline">Все категории</summary>
+      <div class="chips" role="group" aria-label="Все категории вакансий"></div>
+    </details>
   </div>
 
+  <p class="vacancies__subtitle" data-offline-vacancies role="status" hidden>Показаны результаты поиска по сохранённым вакансиям.</p>
   <div class="vacancies__results" aria-live="polite"></div>
+  <div class="vacancies__more" hidden>
+    <p role="status" hidden>Не удалось загрузить ещё вакансии.</p>
+    <button class="button button_outline" type="button">Показать ещё</button>
+  </div>
 </section>

@@ -1,0 +1,18 @@
+<section class="my-applications">
+  <header class="my-applications__heading">
+    <h1 class="my-applications__title">Мои отклики</h1>
+    <p class="my-applications__description" data-application-description></p>
+  </header>
+  <div class="my-applications__filters" data-application-filters hidden>
+    <div class="my-applications__search" role="search" aria-label="Поиск по откликам">
+      <img src="/images/my-applications-search.svg" alt="">
+      <input class="field__input" type="search" aria-label="Название вакансии или компания" placeholder="Название вакансии или компания">
+    </div>
+    <div class="my-applications__filter-buttons" role="group" aria-label="Статус отклика">
+      <button class="button button_outline" type="button" data-filter="all" aria-pressed="true">Все отклики</button>
+      <button class="button button_outline" type="button" data-filter="in_progress" aria-pressed="false">В процессе</button>
+      <button class="button button_outline" type="button" data-filter="completed" aria-pressed="false">Завершены</button>
+    </div>
+  </div>
+  <div class="my-applications__results" data-application-results></div>
+</section>

@@ -1,0 +1,84 @@
+<section class="my-applications">
+  <nav class="detail__breadcrumbs my-applications__breadcrumbs" aria-label="Навигация">
+    <a class="detail__breadcrumb" href="/my/applications">Мои отклики</a>
+    <span aria-hidden="true">›</span>
+    <span class="detail__breadcrumb-current" aria-current="page">{{#if application}}{{application.vacancy_title}}{{else}}Отклик{{/if}}</span>
+  </nav>
+  {{#if loading}}
+    <p role="status">Загрузка отклика…</p>
+  {{else if notFound}}
+    <div class="empty-state">
+      <h1 class="empty-state__title">Отклик не найден</h1>
+      <a class="button button_outline" href="/my/applications">К моим откликам</a>
+    </div>
+  {{else if error}}
+    <div class="empty-state" role="alert">
+      <h1 class="empty-state__title">Не удалось загрузить отклик</h1>
+      <button class="button button_secondary" type="button" data-application-retry>Повторить</button>
+    </div>
+  {{else}}
+    <header class="my-application__panel my-application__summary">
+      <div class="my-application__summary-heading">
+        <div>
+          <h1 class="my-applications__title">{{application.vacancy_title}}</h1>
+          <p class="my-applications__description" data-application-company>{{application.company_name}}</p>
+        </div>
+        <span class="my-application-status my-application-status_{{status.type}}">{{status.label}}</span>
+      </div>
+      <dl class="my-application__fields my-application__fields_summary">
+        <div>
+          <dt>Отклик отправлен</dt>
+          <dd>{{#if sent}}<time datetime="{{application.created_at}}">{{sent}}</time>{{else}}Дата не указана{{/if}}</dd>
+        </div>
+        <div>
+          <dt>Использовано резюме</dt>
+          <dd>{{application.resume_title}}</dd>
+        </div>
+        <div>
+          <dt>Обновление</dt>
+          <dd>{{#if updated}}<time datetime="{{application.status_changed_at}}">{{updated}}</time>{{else}}Дата не указана{{/if}}</dd>
+        </div>
+      </dl>
+    </header>
+    <div class="my-application__columns">
+      <section class="my-application__panel">
+        <h2 class="my-application__section-title">История отклика</h2>
+        <ol class="my-application__timeline">
+          {{#each history}}
+            <li class="my-application__event{{#if type}} my-application__event_{{type}}{{/if}}">
+              <strong>{{title}}</strong>
+              {{#if date}}<time datetime="{{timestamp}}">{{date}}</time>{{/if}}
+              {{#if description}}<p>{{description}}</p>{{/if}}
+              {{#if reason}}<p>Причина отказа — {{reason}}</p>{{/if}}
+              {{#if comment}}<p class="my-application__event-comment">{{comment}}</p>{{/if}}
+            </li>
+          {{/each}}
+        </ol>
+        {{#if partialHistory}}<p class="my-application__history-note">Показаны отправка отклика и последнее изменение статуса.</p>{{/if}}
+      </section>
+      <section class="my-application__panel">
+        <h2 class="my-application__section-title">Детали отклика</h2>
+        <dl class="my-application__fields">
+          <div>
+            <dt>Вакансия</dt>
+            <dd><a href="/vacancies/{{application.vacancy_id}}">{{application.vacancy_title}}</a>{{#if application.company_name}} · {{application.company_name}}{{/if}}</dd>
+          </div>
+          <div>
+            <dt>Резюме при отправке</dt>
+            <dd>{{application.resume_title}}</dd>
+          </div>
+          <div>
+            <dt>Сопроводительное письмо</dt>
+            <dd>{{#if application.cover_letter}}{{application.cover_letter}}{{else}}Письмо не приложено{{/if}}</dd>
+          </div>
+          {{#if reason}}<div><dt>Причина отказа</dt><dd>{{reason}}</dd></div>{{/if}}
+          {{#if application.status_comment}}<div><dt>Комментарий работодателя</dt><dd>{{application.status_comment}}</dd></div>{{/if}}
+        </dl>
+      </section>
+    </div>
+    <aside class="my-application__notice">
+      <strong>Вы уже откликнулись на эту вакансию</strong>
+      <p>Повторно отправить отклик нельзя</p>
+    </aside>
+  {{/if}}
+</section>

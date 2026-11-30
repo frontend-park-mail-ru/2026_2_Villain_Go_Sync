@@ -1,5 +1,5 @@
-import { mountCardImages } from '../components/profile-images';
-import { ApiError, deleteVacancy, getSeekerResumes, getVacancy, type Vacancy } from '../api';
+import { conditions, workLabel } from '../components/work-options';
+import { getMyApplications, ApiError, deleteVacancy, getSeekerResumes, getVacancy, type Vacancy } from '../api';
 import { openApplicationDialog } from '../components/ApplicationDialog';
 import { setLoading } from '../components/form';
 import { confirmAction } from '../components/Modal';
@@ -8,6 +8,7 @@ import { formatSalary } from '@hirenoon/format';
 import type { Page, PageProps } from '../router';
 import type Router from '../router';
 import { getCurrentUser, isAuthorized } from '../session';
+import { APPLICATIONS_DISABLED, currentRuntimeConfig, onRuntimeConfigChange } from '../runtime-config';
 import template from './VacancyPage.hbs';
 
 /**
@@ -21,6 +22,8 @@ export default class VacancyPage implements Page {
   #container!: HTMLElement;
   #isDeleting = false;
   #isApplying = false;
+  #hasApplied = false;
+  #checkingApplication = false;
 
   /**
    * @param props Параметры страницы.
@@ -55,6 +58,7 @@ export default class VacancyPage implements Page {
       },
       { signal: this.#abortController.signal },
     );
+    onRuntimeConfigChange(() => this.#updateApplyButton(), this.#abortController.signal);
 
     this.#load();
   }
@@ -103,20 +107,49 @@ export default class VacancyPage implements Page {
       return;
     }
 
+    this.#hasApplied = false;
     const user = getCurrentUser();
     const isOwner = user?.id !== null && user?.id === vacancy.employer_id;
+    this.#checkingApplication = user?.role === 'seeker' && !isOwner;
 
     this.#container.innerHTML = template({
-      vacancy,
+      vacancy, conditions: conditions(vacancy), level: workLabel('experience_level', vacancy.experience_level),
       company: vacancy.company_name,
+      companyPath: Number.isSafeInteger(vacancy.employer_id) && vacancy.employer_id > 0 ? `/employers/${vacancy.employer_id}` : '',
       isOwner,
       // Гостя кнопка отклика ведёт на вход, работодателю отклик не нужен.
       isGuest: !isAuthorized(),
-      canApply: isAuthorized() && !isOwner && user?.role !== 'employer',
+      loginPath: '/login?' + new URLSearchParams({ next: `/vacancies/${vacancy.id}` }),
+      showActions: isOwner || user?.role !== 'employer',
+      published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),
       salary: formatSalary(vacancy.salary_from, vacancy.salary_to, vacancy.currency),
       hasSalary: (vacancy.salary_from !== null && vacancy.salary_from !== undefined) || (vacancy.salary_to !== null && vacancy.salary_to !== undefined),
     });
-    mountCardImages(this.#container.querySelector<HTMLElement>('.detail__card')!);
+    this.#updateApplyButton();
+    if (this.#checkingApplication) {
+      try {
+        const mine = await getMyApplications(signal);
+        this.#hasApplied = mine.some((item) => item.vacancy_id === vacancy.id);
+      } catch { /* API отклонит дубликат, даже если список временно недоступен. */ }
+      finally {
+        this.#checkingApplication = false;
+        if (!signal.aborted) { this.#updateApplyButton(); }
+      }
+    }
+  }
+
+  /** Обновляет кнопку отклика и подсказку, не перерисовывая вакансию. */
+  #updateApplyButton(): void {
+    const button = this.#container.querySelector<HTMLButtonElement>('[data-action="apply"]');
+    if (!button) { return; }
+    const enabled = currentRuntimeConfig().applicationsEnabled;
+    button.disabled = this.#checkingApplication || this.#hasApplied || !enabled;
+    button.dataset.label = this.#checkingApplication ? 'Проверяем отклик…'
+      : this.#hasApplied ? 'Вы уже откликнулись' : 'Откликнуться';
+    if (button.getAttribute('aria-busy') !== 'true') { button.textContent = button.dataset.label; }
+    const notice = this.#container.querySelector<HTMLElement>('[data-applications-notice]')!;
+    notice.hidden = enabled || this.#hasApplied;
+    notice.textContent = notice.hidden ? '' : APPLICATIONS_DISABLED;
   }
 
   /**
@@ -127,7 +160,7 @@ export default class VacancyPage implements Page {
     const button = target.closest<HTMLButtonElement>('[data-action="apply"]')!;
     const userId = getCurrentUser()?.id ?? null;
 
-    if (this.#isApplying) {
+    if (this.#isApplying || this.#checkingApplication || this.#hasApplied || !currentRuntimeConfig().applicationsEnabled) {
       return;
     }
 
@@ -143,7 +176,11 @@ export default class VacancyPage implements Page {
       const resumes = await getSeekerResumes(userId, { signal: this.#abortController.signal });
 
       setLoading(button, false);
-      await openApplicationDialog(this.#id, resumes);
+      if (this.#abortController.signal.aborted) { return; }
+      if (!currentRuntimeConfig().applicationsEnabled) { return; }
+      if (await openApplicationDialog(this.#id, resumes, this.#abortController.signal)) {
+        this.#hasApplied = true;
+      }
     } catch (error) {
       if (!this.#abortController.signal.aborted) {
         showToast((error as Error).message, 'error');
@@ -151,6 +188,7 @@ export default class VacancyPage implements Page {
     } finally {
       this.#isApplying = false;
       setLoading(button, false);
+      if (!this.#abortController.signal.aborted) { this.#updateApplyButton(); }
     }
   }
 
@@ -178,7 +216,7 @@ export default class VacancyPage implements Page {
       cancelLabel: 'Отмена',
     });
 
-    if (!isConfirmed) {
+    if (!isConfirmed || this.#abortController.signal.aborted) {
       return;
     }
 
@@ -187,12 +225,13 @@ export default class VacancyPage implements Page {
     try {
       await deleteVacancy(this.#id);
     } catch (error) {
-      showToast((error as Error).message, 'error');
+      if (!this.#abortController.signal.aborted) { showToast((error as Error).message, 'error'); }
       return;
     } finally {
       this.#isDeleting = false;
     }
 
+    if (this.#abortController.signal.aborted) { return; }
     showToast('Вакансия удалена');
     this.#router.navigate('/my/vacancies');
   }

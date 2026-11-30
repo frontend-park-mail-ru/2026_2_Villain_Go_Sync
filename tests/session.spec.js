@@ -1,4 +1,31 @@
+import { saveEditor } from './editor-steps.js';
 import { test, expect } from '@playwright/test';
+
+test('вход по кнопке отклика возвращает к той же вакансии', async ({ page }) => {
+  let signedIn = false;
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/login') {
+      signedIn = true;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === '/api/refresh' || (path === '/api/me' && !signedIn)) {
+      return route.fulfill({ status: 401 });
+    }
+    const data = path === '/api/me' ? { id: 5, role: 'seeker' } : path === '/api/vacancies/9' ? {
+      id: 9, employer_id: 8, title: 'Разработчик',
+    } : [];
+    return route.fulfill({ json: { data } });
+  });
+
+  await page.goto('/vacancies/9');
+  await page.getByRole('link', { name: 'Откликнуться' }).click();
+  await page.locator('[name=email]').fill('sample@example.test');
+  await page.locator('[name=password]').fill('Password123');
+  await page.locator('.auth__form button[type=submit]').click();
+  await expect(page).toHaveURL('/vacancies/9');
+  await expect(page.getByRole('heading', { name: 'Разработчик' })).toBeVisible();
+});
 
 for (const failure of [null, 'expired', 'csrf', 'forbidden']) {
   test(`сохранение профиля: ${failure ?? 'успех'}`, async ({ page, context }) => {
@@ -31,7 +58,7 @@ for (const failure of [null, 'expired', 'csrf', 'forbidden']) {
     await page.goto('/profile/edit');
     await expect(page.getByRole('link', { name: 'Мои резюме' })).toBeVisible();
     await page.locator('[name="firstName"]').fill('Пётр');
-    await page.locator('button[type="submit"]').click();
+    await saveEditor(page);
     if (failure === 'forbidden') {
       await expect(page.getByText('Не удалось сохранить профиль. Попробуйте ещё раз')).toBeVisible();
     } else {

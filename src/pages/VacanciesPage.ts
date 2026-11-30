@@ -1,71 +1,100 @@
-import { mountCardImages } from '../components/profile-images';
-import { getVacancies, type Vacancy } from '../api';
-import { renderPagination } from '../components/pagination';
+import { conditions, workLabel } from '../components/work-options';
+import { ListFilters } from '../components/ListFilters';
+import { getCompanyInitial, mountCardImages } from '../components/profile-images';
+import { ApiError, getCachedVacancies, getVacancies, getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
 import { formatPublished, formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
 import template from './VacanciesPage.hbs';
+import categoryFiltersTemplate from './VacancyCategoryFilters.hbs';
+import cardsTemplate from './VacanciesCards.hbs';
 import resultsTemplate from './VacanciesResults.hbs';
 
-const FILTERS = ['Продажи', 'Офис', 'Маркетинг', 'Финансы', 'Кадры', 'ИТ'];
-const SKELETON_COUNT = 6;
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 6;
+const POPULAR_CATEGORY_LIMIT = 6;
+
+/**
+ * @param vacancy Проверяемая вакансия.
+ * @param category Название выбранной категории в нижнем регистре.
+ * @returns Есть ли такая категория у вакансии.
+ */
+function matchesCategory(vacancy: Vacancy, category: string): boolean {
+  return vacancy.categories?.some((name) => name.toLowerCase() === category) ?? false;
+}
 
 /**
  * Главная страница — лента вакансий.
  */
 export default class VacanciesPage implements Page {
   #abortController = new AbortController();
-  #vacancies: Vacancy[] | null = null;
-  #query = '';
-  #page = 1;
+  #vacancies: Vacancy[] = [];
+  #legacyVacancies: Vacancy[] | null = null;
+  #offlineVacancies: Vacancy[] | null = null;
+  #pageRequest?: AbortController;
+  #nextCursor?: string;
+  #usedCursors = new Set<string>();
+  #savedFilters = history.state?.catalogFilters as { values: string; category: string | null } | undefined;
+  #listFilters = new ListFilters(this.#savedFilters?.values);
+  #categoryNames = new Set<string>();
+  #query = new URLSearchParams(location.search).get('query')?.trim() ?? '';
+  #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
+  #selectedCategory = this.#savedFilters?.category ?? null;
   #input!: HTMLInputElement;
-  #filters!: HTMLElement;
+  #categories!: HTMLElement;
   #results!: HTMLElement;
+  #more!: HTMLElement;
+  #moreButton!: HTMLButtonElement;
+  #moreError!: HTMLElement;
+  #offlineStatus!: HTMLElement;
 
   /**
    * Рисует страницу в контейнер и загружает вакансии.
    * @param container Контейнер страницы.
    */
   render(container: HTMLElement): void {
-    container.innerHTML = template({ filters: FILTERS });
+    const employerId = this.#companyFilter;
+    container.innerHTML = template({ employerId });
 
     this.#input = container.querySelector<HTMLInputElement>('#vacancies-query')!;
-    this.#filters = container.querySelector<HTMLElement>('.vacancies__filters')!;
+    this.#input.value = this.#query;
+    this.#categories = container.querySelector<HTMLElement>('[data-catalog-categories]')!;
     this.#results = container.querySelector<HTMLElement>('.vacancies__results')!;
+    this.#more = container.querySelector<HTMLElement>('.vacancies__more')!;
+    this.#moreButton = this.#more.querySelector<HTMLButtonElement>('button')!;
+    this.#moreError = this.#more.querySelector<HTMLElement>('[role="status"]')!;
+    this.#offlineStatus = container.querySelector<HTMLElement>('[data-offline-vacancies]')!;
+    this.#moreButton.addEventListener('click', () => this.#load(true));
 
     container.querySelector('.vacancies__search')!.addEventListener('submit', (event) => {
       event.preventDefault();
-      this.#search(this.#input.value);
+      this.#setQuery(this.#input.value);
+      this.#load();
     });
 
-    this.#filters.addEventListener('click', (event) => {
-      const chip = (event.target as Element).closest('.chip');
-
-      if (chip) {
-        // Повторный клик по выбранному фильтру снимает его.
-        this.#search(chip.classList.contains('chip_selected') ? '' : (chip.textContent ?? ''));
+    this.#categories.addEventListener('click', (event) => {
+      const target = event.target as Element;
+      const category = target.closest<HTMLButtonElement>('[data-category]')?.dataset.category?.toLowerCase();
+      if (category) {
+        this.#selectCategory(this.#selectedCategory === category ? null : category);
       }
     });
 
     this.#results.addEventListener('click', (event) => {
       const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
-      const page = (event.target as Element).closest<HTMLElement>('[data-page]')?.dataset.page;
-
-      if (page) {
-        this.#page = Number(page);
-        this.#renderList(this.#vacancies ?? []);
-        window.scrollTo(0, 0);
-        return;
-      }
-
       if (action === 'reset') {
-        this.#search('');
+        this.#listFilters.reset();
+        this.#setQuery('');
+        this.#selectCategory(null);
       } else if (action === 'retry') {
         this.#load();
       }
     });
 
+    this.#listFilters.mount(container, 'catalog', () => {
+      this.#saveFilters();
+      this.#load();
+    });
     this.#load();
+    this.#loadCategories();
   }
 
   /**
@@ -73,78 +102,248 @@ export default class VacanciesPage implements Page {
    */
   destroy(): void {
     this.#abortController.abort();
+    this.#pageRequest?.abort();
+  }
+
+  /** @param query Поисковый запрос для адреса и выдачи. */
+  #setQuery(query: string): void {
+    this.#query = query.trim();
+    this.#input.value = this.#query;
+    const url = new URL(location.href);
+    if (this.#query) { url.searchParams.set('query', this.#query); }
+    else { url.searchParams.delete('query'); }
+    history.replaceState(history.state, '', url);
   }
 
   /**
-   * Загружает вакансии и показывает скелетон, список или ошибку.
+   * @returns Идентификатор компании из ссылки профиля, если он корректен.
    */
-  async #load(): Promise<void> {
-    const { signal } = this.#abortController;
+  get #companyFilter(): number | undefined {
+    return Number.isSafeInteger(this.#employerId) && this.#employerId > 0 ? this.#employerId : undefined;
+  }
 
-    this.#vacancies = null;
-    this.#results.innerHTML = resultsTemplate({
-      isLoading: true,
-      skeletons: Array.from({ length: SKELETON_COUNT }),
-    });
+  /**
+   * Загружает первую или следующую порцию вакансий.
+   * @param append Добавить полученные вакансии к текущему списку.
+   */
+  async #load(append = false): Promise<void> {
+    const cursor = append ? this.#nextCursor : undefined;
+    if (append && (this.#pageRequest || this.#more.hidden)) { return; }
 
-    try {
-      this.#vacancies = await getVacancies({ signal });
-    } catch (error) {
-      if (!signal.aborted) {
-        this.#results.innerHTML = resultsTemplate({ error: (error as Error).message });
-      }
-
+    this.#moreError.hidden = true;
+    if (!append) {
+      this.#nextCursor = undefined;
+      this.#usedCursors.clear();
+      this.#more.hidden = true;
+      this.#offlineVacancies = null;
+      this.#offlineStatus.hidden = true;
+    }
+    if (this.#offlineVacancies) {
+      this.#renderLegacyList(this.#offlineVacancies, append);
+      return;
+    }
+    if (this.#legacyVacancies) {
+      this.#renderLegacyList(this.#legacyVacancies, append);
       return;
     }
 
-    this.#renderList(this.#vacancies);
+    this.#pageRequest?.abort();
+    this.#pageRequest = new AbortController();
+    const { signal } = this.#pageRequest;
+    this.#setMoreLoading(append);
+    if (!append) {
+      this.#vacancies = [];
+      this.#results.innerHTML = resultsTemplate({
+        isLoading: true,
+        skeletons: Array.from({ length: PAGE_SIZE }),
+      });
+    }
+
+    const filters = this.#listFilters.params;
+    if (this.#query) { filters.set('query', this.#query); }
+    if (this.#selectedCategory) { filters.set('category', this.#selectedCategory); }
+    const employerId = this.#companyFilter;
+    if (employerId) { filters.set('employer_id', String(employerId)); }
+
+    try {
+      if (this.#categoryNames.has(this.#query.toLowerCase())) {
+        const vacancies = await getVacancies({ signal, employerId });
+        if (signal.aborted) { return; }
+        this.#legacyVacancies = vacancies;
+        this.#renderLegacyList(vacancies, append);
+        return;
+      }
+      const response = await getVacanciesPage(filters, { limit: PAGE_SIZE, cursor, signal });
+      if (signal.aborted) { return; }
+      if (Array.isArray(response)) {
+        this.#legacyVacancies = response;
+        this.#renderLegacyList(response, append);
+        return;
+      }
+      const category = this.#selectedCategory;
+      if (response.items.some((item) =>
+        (employerId && item.employer_id !== employerId) || (category && !matchesCategory(item, category)),
+      )) {
+        const vacancies = await getVacancies({ signal, employerId });
+        if (signal.aborted) { return; }
+        this.#legacyVacancies = vacancies;
+        this.#renderLegacyList(vacancies, false, this.#vacancies.length + PAGE_SIZE);
+        return;
+      }
+
+      const seen = new Set(this.#vacancies.map(({ id }) => id));
+      const items = response.items.filter(({ id }) => {
+        if (seen.has(id)) { return false; }
+        seen.add(id);
+        return true;
+      });
+      if (!append || items.length) { this.#renderList(items, append && this.#vacancies.length > 0); }
+      if (cursor) { this.#usedCursors.add(cursor); }
+      this.#nextCursor = response.nextCursor && !this.#usedCursors.has(response.nextCursor) ? response.nextCursor : undefined;
+      this.#more.hidden = !this.#nextCursor;
+    } catch (error) {
+      if (signal.aborted) { return; }
+      if (append) {
+        this.#moreError.hidden = false;
+        return;
+      }
+      if (error instanceof ApiError && error.status === 0) {
+        const cached = await getCachedVacancies(PAGE_SIZE, signal).catch(() => null);
+        if (signal.aborted) { return; }
+        if (cached) {
+          this.#offlineVacancies = cached;
+          this.#offlineStatus.hidden = false;
+          this.#renderLegacyList(cached, false);
+          return;
+        }
+      }
+      this.#results.innerHTML = resultsTemplate({ error: (error as Error).message });
+    } finally {
+      if (!signal.aborted) {
+        this.#pageRequest = undefined;
+        this.#setMoreLoading(false);
+      }
+    }
+  }
+
+  /** @param loading Идёт ли загрузка следующей порции. */
+  #setMoreLoading(loading: boolean): void {
+    this.#moreButton.setAttribute('aria-disabled', String(loading));
+    this.#moreButton.textContent = loading ? 'Загрузка…' : 'Показать ещё';
   }
 
   /**
-   * Применяет поисковый запрос: бэкенд искать не умеет, поэтому фильтруется уже загруженный список.
-   * @param query Текст запроса или название фильтра; пустая строка сбрасывает поиск.
+   * Загружает справочник независимо от списка вакансий.
    */
-  #search(query: string): void {
-    this.#query = query.trim();
-    this.#page = 1;
-    this.#input.value = this.#query;
+  async #loadCategories(): Promise<void> {
+    const { signal } = this.#abortController;
+    const categories = await getVacancyCategories(signal).catch(() => []);
+    if (signal.aborted) { return; }
+    this.#categoryNames = new Set(categories.map(({ name }) => name.toLowerCase()));
 
-    for (const chip of this.#filters.querySelectorAll('.chip')) {
-      chip.classList.toggle('chip_selected', chip.textContent?.toLowerCase() === this.#query.toLowerCase());
+    const popular = categories.filter(({ vacancy_count }) => vacancy_count === undefined || vacancy_count > 0)
+      .sort((a, b) => (b.vacancy_count ?? 0) - (a.vacancy_count ?? 0) || a.name.localeCompare(b.name, 'ru'))
+      .slice(0, POPULAR_CATEGORY_LIMIT);
+
+    this.#categories.querySelector('.vacancies__filters')!.innerHTML = categoryFiltersTemplate({ categories: popular });
+    const all = this.#categories.querySelector<HTMLDetailsElement>('details')!;
+    if (categories.length > popular.length) {
+      categories.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      all.querySelector('.chips')!.innerHTML = categoryFiltersTemplate({ categories });
+      all.hidden = false;
     }
-
-    if (this.#vacancies) {
-      this.#renderList(this.#vacancies);
+    this.#syncCategoryButtons();
+    if (this.#categoryNames.has(this.#query.toLowerCase()) && !this.#legacyVacancies) {
+      void this.#load();
     }
   }
 
   /**
-   * Рисует текущую страницу вакансий, подходящих под запрос, или пустое состояние.
-   * @param allVacancies Все загруженные вакансии.
+   * Обновляет состояние кнопок категорий и выдачу.
+   * @param category Название выбранной категории в нижнем регистре или null для сброса.
    */
-  #renderList(allVacancies: Vacancy[]): void {
+  #selectCategory(category: string | null): void {
+    this.#selectedCategory = category;
+    this.#saveFilters();
+    this.#syncCategoryButtons();
+    this.#load();
+  }
+
+  /** Сохраняет настройки для возврата к этой записи истории. */
+  #saveFilters(): void {
+    history.replaceState({
+      ...history.state,
+      catalogFilters: { category: this.#selectedCategory, values: this.#listFilters.params.toString() },
+    }, '');
+  }
+
+  /** Отмечает выбранную категорию в обоих списках. */
+  #syncCategoryButtons(): void {
+    for (const chip of this.#categories.querySelectorAll<HTMLButtonElement>('[data-category]')) {
+      const selected = chip.dataset.category?.toLowerCase() === this.#selectedCategory;
+      chip.classList.toggle('chip_selected', selected);
+      chip.setAttribute('aria-pressed', String(selected));
+    }
+  }
+
+  /**
+   * Фильтрует ответ API прежнего формата, когда сервер присылает весь список.
+   * @param allVacancies Вакансии из ответа без курсора.
+   * @param append Добавить полученные вакансии к текущему списку.
+   * @param limit Количество карточек при показе накопленной выдачи.
+   */
+  #renderLegacyList(allVacancies: Vacancy[], append: boolean, limit = PAGE_SIZE): void {
     const query = this.#query.toLowerCase();
-    const found = allVacancies.filter(({ title, description }) =>
-      `${title} ${description}`.toLowerCase().includes(query),
-    );
-    const pageCount = Math.ceil(found.length / PAGE_SIZE);
-    const vacancies = found
-      .slice((this.#page - 1) * PAGE_SIZE, this.#page * PAGE_SIZE)
-      .map(({ id, title, salary_from: from, salary_to: to, currency, created_at: createdAt, company_name: company, logo_url: logoUrl }) => ({
+    const selectedCategory = this.#selectedCategory;
+    const employerId = this.#companyFilter;
+    const found = this.#listFilters.apply(allVacancies.filter((vacancy) =>
+      (!selectedCategory || matchesCategory(vacancy, selectedCategory)) &&
+      [vacancy.title, vacancy.description, vacancy.company_name, vacancy.city, ...(vacancy.categories ?? [])]
+        .some((value) => value?.toLowerCase().includes(query)),
+    ), this.#offlineVacancies === allVacancies && this.#listFilters.params.has('order'));
+    const matching = employerId ? found.filter((vacancy) => vacancy.employer_id === employerId) : found;
+    const start = append ? this.#vacancies.length : 0;
+    this.#renderList(matching.slice(start, start + limit), append);
+    this.#more.hidden = start + limit >= matching.length;
+  }
+
+  /**
+   * @param items Вакансии полученной порции.
+   * @param append Добавить карточки к текущему списку.
+   */
+  #renderList(items: Vacancy[], append: boolean): void {
+    const vacancies = items.map((vacancy) => {
+      const { id, title, salary_from: from, salary_to: to, currency, created_at: createdAt, company_name: company, logo_url: logoUrl } = vacancy;
+      return {
+        conditions: conditions(vacancy), tags: vacancy.categories, level: workLabel('experience_level', vacancy.experience_level), deadline: vacancy.apply_until,
         company,
+        companyInitial: getCompanyInitial(company),
         logoUrl,
         id,
         title,
         salary: formatSalary(from, to, currency),
         hasSalary: (from !== null && from !== undefined) || (to !== null && to !== undefined),
         published: formatPublished(createdAt),
-      }));
+      };
+    });
+
+    const grid = append && this.#results.querySelector<HTMLElement>('.card-grid');
+    if (grid) {
+      const batch = document.createElement('div');
+      batch.innerHTML = cardsTemplate({ vacancies });
+      const firstLink = this.#moreButton.matches(':focus-visible') ? batch.querySelector<HTMLAnchorElement>('.card-link') : null;
+      mountCardImages(batch);
+      grid.append(...batch.children);
+      this.#vacancies.push(...items);
+      firstLink?.focus({ preventScroll: true });
+      return;
+    }
 
     this.#results.innerHTML = resultsTemplate({
       vacancies,
-      hasQuery: Boolean(query),
-      pagination: renderPagination(this.#page, pageCount),
+      hasQuery: Boolean(this.#query) || this.#selectedCategory !== null || this.#listFilters.active,
     });
     mountCardImages(this.#results);
+    this.#vacancies = items;
   }
 }
