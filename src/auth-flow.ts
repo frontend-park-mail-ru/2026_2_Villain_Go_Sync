@@ -1,7 +1,7 @@
 /** @returns Разрешённый адрес возврата после входа или регистрации. */
 export function authReturnPath(): string | null {
   const next = new URLSearchParams(location.search).get('next');
-  return next && /^\/vacancies\/[1-9]\d*$/.test(next) ? next : null;
+  return next && /^\/(vacancies|resumes)\/[1-9]\d*$/.test(next) ? next : null;
 }
 
 /**
