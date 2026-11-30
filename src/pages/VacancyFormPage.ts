@@ -281,7 +281,7 @@ export default class VacancyFormPage implements Page {
     const updateReview = (): void => {
       if (this.#form === form && !this.#abortController.signal.aborted) { this.#updateReview(form, vacancy); }
     };
-    void this.#loadCategories(vacancy).then(updateReview);
+    void this.#loadCategories(vacancy, updateReview).then(updateReview);
     this.#initialValues = this.#snapshot();
     this.#updateTextFields();
     mountCardImages(this.#form!);
@@ -304,7 +304,8 @@ export default class VacancyFormPage implements Page {
     const to = parseSalary(salaryTo.value);
     const details = readEditorDetails(form) as Partial<VacancyFields>;
     const options = [...form.querySelectorAll<HTMLInputElement>('[data-category-options] input')];
-    const categories = options.length ? options.filter(({ checked }) => checked).map(({ dataset }) => dataset.categoryName!)
+    const categories = details.category_ids
+      ? options.filter(({ checked }) => checked).map(({ dataset }) => dataset.categoryName!)
       : vacancy.categories ?? [];
     const format = workLabel('work_format', details.work_format);
     const employment = workLabel('employment_type', details.employment_type);
@@ -371,8 +372,9 @@ export default class VacancyFormPage implements Page {
   /**
    * Загружает названия и ID тегов, сохраняя выбор при редактировании или восстановлении черновика.
    * @param vacancy Исходная вакансия.
+   * @param onChange Обновляет предпросмотр после изменения отправляемых направлений.
    */
-  async #loadCategories(vacancy: VacancyFields): Promise<void> {
+  async #loadCategories(vacancy: VacancyFields, onChange: () => void): Promise<void> {
     const form = this.#form!;
     const picker = form.querySelector<HTMLDetailsElement>('[data-category-picker]')!;
     const trigger = picker.querySelector('summary')!;
@@ -432,6 +434,7 @@ export default class VacancyFormPage implements Page {
         hidden.disabled = this.#id !== null && ids.length === originalIds.size && ids.every((id) => originalIds.has(id));
         this.#updateCategoryLimit();
         positionOptions();
+        onChange();
       });
       const closeOnOutside = (event: Event): void => {
         if (picker.open && !picker.contains(event.target as Node)) { picker.open = false; }
