@@ -48,10 +48,11 @@ export function mountResumeProfileImport(
   const apply = importActions.querySelector<HTMLButtonElement>('[data-profile-apply]')!;
   let opener: HTMLButtonElement | null = null;
   let groups: Group[] = [];
-  let version = 0;
+  let pending: AbortController | null = null;
 
   const close = (restore: boolean): void => {
-    version++;
+    pending?.abort();
+    pending = null;
     if (restore && opener) {
       opener.closest<HTMLElement>('[data-panel]')!.hidden = false;
       opener.focus({ preventScroll: true });
@@ -63,7 +64,10 @@ export function mountResumeProfileImport(
   };
 
   const open = async (button: HTMLButtonElement): Promise<void> => {
-    const current = ++version;
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    const requestSignal = AbortSignal.any([signal, request.signal]);
     opener = button;
     const career = button.dataset.profileSection === 'career';
     const title = career ? 'Выберите опыт и образование' : 'Выберите навыки и проекты';
@@ -74,13 +78,15 @@ export function mountResumeProfileImport(
     picker.innerHTML = template({ title, message: 'Загружаем профиль…' });
     picker.querySelector<HTMLElement>('h2')!.focus({ preventScroll: true });
     try {
-      const profile = await getRequiredProfile('seeker', signal);
-      if (signal.aborted || current !== version) { return; }
+      const profile = await getRequiredProfile('seeker', requestSignal);
+      if (requestSignal.aborted) { return; }
       groups = profile && 'first_name' in profile ? profileGroups(profile, career) : [];
       picker.innerHTML = template({ title, groups, message: 'В профиле нет записей для этого раздела.' });
     } catch {
-      if (signal.aborted || current !== version) { return; }
+      if (requestSignal.aborted) { return; }
       picker.innerHTML = template({ title, message: 'Не удалось загрузить профиль.', retry: true });
+    } finally {
+      if (pending === request) { pending = null; }
     }
     picker.querySelector<HTMLElement>('h2')!.focus({ preventScroll: true });
   };
