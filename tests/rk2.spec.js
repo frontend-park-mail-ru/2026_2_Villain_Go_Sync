@@ -163,6 +163,20 @@ test('каталог фильтрует вакансии по зарплате �
   await expect(page.locator('[data-favorite]')).toHaveCount(0);
 });
 
+test('сохранённый черновик доступен из новой вкладки того же аккаунта', async ({ page, context }) => {
+  await mockAPI(page, 'seeker');
+  await page.goto('/resumes/new');
+  await page.locator('[name=title]').fill('Резюме на завтра');
+  await page.getByRole('button', { name: 'Сохранить черновик' }).click();
+  await page.close();
+
+  const newTab = await context.newPage();
+  await mockAPI(newTab, 'seeker');
+  await newTab.goto('/resumes');
+  await newTab.getByRole('link', { name: 'Резюме на завтра', exact: true }).click();
+  await expect(newTab.locator('[name=title]')).toHaveValue('Резюме на завтра');
+});
+
 test('копия резюме восстанавливает свой черновик отдельно от нового резюме', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 4, seeker_id: 5, title: 'Исходное резюме', description: 'О себе' }];

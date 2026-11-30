@@ -1,4 +1,4 @@
-import { getCurrentUser, onSessionChange } from '../session';
+import { getCurrentUser } from '../session';
 
 const PREFIX = 'hirenoon:creation:';
 
@@ -12,7 +12,7 @@ export interface CreationDraft {
 /**
  * Привязывает черновик к пользователю и странице создания.
  * @param path Страница формы.
- * @returns Ключ хранилища текущей вкладки.
+ * @returns Ключ черновика текущего пользователя.
  */
 function key(path: string): string {
   return `${PREFIX}${getCurrentUser()?.id}:${path}`;
@@ -25,7 +25,8 @@ function key(path: string): string {
  */
 function readDraft(path: string): { fields: Record<string, unknown>; updatedAt?: string } | null {
   try {
-    const stored: Record<string, unknown> | null = JSON.parse(sessionStorage.getItem(key(path)) || 'null');
+    const draftKey = key(path);
+    const stored: Record<string, unknown> | null = JSON.parse(localStorage.getItem(draftKey) ?? sessionStorage.getItem(draftKey) ?? 'null');
     if (!stored || typeof stored !== 'object' || Array.isArray(stored)) { return null; }
     if (stored.fields && typeof stored.fields === 'object' && !Array.isArray(stored.fields)) {
       return {
@@ -46,7 +47,7 @@ export function hasCreationDraft(path: string): boolean {
 }
 
 /**
- * Возвращает сохранённые в текущей вкладке черновики вакансии или резюме.
+ * Возвращает сохранённые в браузере черновики вакансии или резюме.
  * @param path Страница создания документа.
  * @param untitled Подпись черновика без названия.
  * @returns Черновики текущего пользователя для списка.
@@ -57,7 +58,7 @@ export function getCreationDrafts(path: '/vacancies/new' | '/resumes/new', untit
   const prefix = key('');
   try {
     const drafts: CreationDraft[] = [];
-    for (const item of Object.keys(sessionStorage)) {
+    for (const item of new Set([...Object.keys(localStorage), ...Object.keys(sessionStorage)])) {
       if (!item.startsWith(prefix)) { continue; }
       const draftPath = item.slice(prefix.length);
       const isResumeCopy = path === '/resumes/new' && /^\/resumes\/new\?copy=[1-9]\d*$/.test(draftPath);
@@ -85,11 +86,12 @@ export function getCreationDrafts(path: '/vacancies/new' | '/resumes/new', untit
 export function saveCreationDraft(path: string, form: HTMLFormElement): boolean {
   try {
     const fields = [...new FormData(form)].filter((entry): entry is [string, string] => typeof entry[1] === 'string');
-    sessionStorage.setItem(key(path), JSON.stringify({ fields: Object.fromEntries(fields), updatedAt: new Date().toISOString() }));
+    const draftKey = key(path);
+    localStorage.setItem(draftKey, JSON.stringify({ fields: Object.fromEntries(fields), updatedAt: new Date().toISOString() }));
+    sessionStorage.removeItem(draftKey);
     return true;
   } catch { return false; }
 }
-
 /**
  * Восстанавливает только поля, существующие в форме.
  * @param path Страница создания.
@@ -117,16 +119,9 @@ export function restoreCreationDraft(path: string, form: HTMLFormElement): void 
  */
 export function clearCreationDraft(path: string): boolean {
   try {
-    sessionStorage.removeItem(key(path));
+    const draftKey = key(path);
+    localStorage.removeItem(draftKey);
+    sessionStorage.removeItem(draftKey);
     return true;
   } catch { return false; }
 }
-
-onSessionChange(() => {
-  if (getCurrentUser() !== null) { return; }
-  try {
-    for (const item of Object.keys(sessionStorage)) {
-      if (item.startsWith(PREFIX)) { sessionStorage.removeItem(item); }
-    }
-  } catch { /* Выход не зависит от доступа к хранилищу. */ }
-});
