@@ -35,7 +35,7 @@ export default class VacanciesPage implements Page {
   #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
   #selectedCategory: string | null = null;
   #input!: HTMLInputElement;
-  #filters!: HTMLElement;
+  #categories!: HTMLElement;
   #results!: HTMLElement;
   #more!: HTMLElement;
   #moreButton!: HTMLButtonElement;
@@ -51,7 +51,7 @@ export default class VacanciesPage implements Page {
 
     this.#input = container.querySelector<HTMLInputElement>('#vacancies-query')!;
     this.#input.value = this.#query;
-    this.#filters = container.querySelector<HTMLElement>('.vacancies__filters')!;
+    this.#categories = container.querySelector<HTMLElement>('[data-catalog-categories]')!;
     this.#results = container.querySelector<HTMLElement>('.vacancies__results')!;
     this.#more = container.querySelector<HTMLElement>('.vacancies__more')!;
     this.#moreButton = this.#more.querySelector<HTMLButtonElement>('button')!;
@@ -64,7 +64,7 @@ export default class VacanciesPage implements Page {
       this.#load();
     });
 
-    this.#filters.addEventListener('click', (event) => {
+    this.#categories.addEventListener('click', (event) => {
       const target = event.target as Element;
       const category = target.closest<HTMLButtonElement>('[data-category]')?.dataset.category?.toLowerCase();
       if (category) {
@@ -204,8 +204,12 @@ export default class VacanciesPage implements Page {
       .sort((a, b) => (b.vacancy_count ?? 0) - (a.vacancy_count ?? 0) || a.name.localeCompare(b.name, 'ru'))
       .slice(0, POPULAR_CATEGORY_LIMIT);
 
-    if (popular.length) {
-      this.#filters.innerHTML = categoryFiltersTemplate({ categories: popular });
+    this.#categories.querySelector('.vacancies__filters')!.innerHTML = categoryFiltersTemplate({ categories: popular });
+    const all = this.#categories.querySelector<HTMLDetailsElement>('details')!;
+    if (categories.length > popular.length) {
+      categories.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      all.querySelector('.chips')!.innerHTML = categoryFiltersTemplate({ categories });
+      all.hidden = false;
     }
   }
 
@@ -215,7 +219,7 @@ export default class VacanciesPage implements Page {
    */
   #selectCategory(category: string | null): void {
     this.#selectedCategory = category;
-    for (const chip of this.#filters.querySelectorAll<HTMLButtonElement>('[data-category]')) {
+    for (const chip of this.#categories.querySelectorAll<HTMLButtonElement>('[data-category]')) {
       const selected = chip.dataset.category?.toLowerCase() === category;
       chip.classList.toggle('chip_selected', selected);
       chip.setAttribute('aria-pressed', String(selected));

@@ -47,6 +47,14 @@
     }
   }
 
+  &__all-categories {
+    margin-top: 8px;
+
+    summary { width: fit-content; }
+    .chips { margin-top: 8px; }
+    .chip { max-width: 100%; overflow-wrap: anywhere; }
+  }
+
   &__results {
     display: flex;
     flex-direction: column;

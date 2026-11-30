@@ -347,6 +347,11 @@ test('на узком экране виден один ряд популярны
   await expect(tags).toHaveText(['ИТ', 'Финансы', 'Продажи', 'Поддержка', 'Дизайн', 'Управление']);
   const rows = await tags.evaluateAll((buttons) => new Set(buttons.map((button) => button.offsetTop)).size);
   expect(rows).toBe(1);
+  await page.getByText('Все категории', { exact: true }).click();
+  const all = page.getByRole('group', { name: 'Все категории вакансий' });
+  await expect(all.getByRole('button')).toHaveCount(8);
+  await all.getByRole('button', { name: 'Маркетинг' }).click();
+  await expect(all.getByRole('button', { name: 'Маркетинг' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('категория из справочника сочетается с поиском и фильтром зарплаты', async ({ page }) => {
