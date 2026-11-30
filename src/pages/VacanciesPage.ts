@@ -22,7 +22,7 @@ export default class VacanciesPage implements Page {
   #pageRequest?: AbortController;
   #nextCursor?: string;
   #listFilters = new ListFilters();
-  #query = '';
+  #query = new URLSearchParams(location.search).get('query')?.trim() ?? '';
   #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
   #selectedCategory: string | null = null;
   #input!: HTMLInputElement;
@@ -41,6 +41,7 @@ export default class VacanciesPage implements Page {
     container.innerHTML = template({ employerId });
 
     this.#input = container.querySelector<HTMLInputElement>('#vacancies-query')!;
+    this.#input.value = this.#query;
     this.#filters = container.querySelector<HTMLElement>('.vacancies__filters')!;
     this.#results = container.querySelector<HTMLElement>('.vacancies__results')!;
     this.#more = container.querySelector<HTMLElement>('.vacancies__more')!;
@@ -50,8 +51,7 @@ export default class VacanciesPage implements Page {
 
     container.querySelector('.vacancies__search')!.addEventListener('submit', (event) => {
       event.preventDefault();
-      this.#query = this.#input.value.trim();
-      this.#input.value = this.#query;
+      this.#setQuery(this.#input.value);
       this.#load();
     });
 
@@ -67,8 +67,7 @@ export default class VacanciesPage implements Page {
       const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'reset') {
         this.#listFilters.reset();
-        this.#query = '';
-        this.#input.value = '';
+        this.#setQuery('');
         this.#selectCategory(null);
       } else if (action === 'retry') {
         this.#load();
@@ -86,6 +85,16 @@ export default class VacanciesPage implements Page {
   destroy(): void {
     this.#abortController.abort();
     this.#pageRequest?.abort();
+  }
+
+  /** @param query Поисковый запрос для адреса и выдачи. */
+  #setQuery(query: string): void {
+    this.#query = query.trim();
+    this.#input.value = this.#query;
+    const url = new URL(location.href);
+    if (this.#query) { url.searchParams.set('query', this.#query); }
+    else { url.searchParams.delete('query'); }
+    history.replaceState(history.state, '', url);
   }
 
   /**

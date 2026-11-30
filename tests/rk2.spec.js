@@ -126,6 +126,24 @@ for (const width of [320, 360, 1440]) {
 }
 
 
+test('назад из вакансии восстанавливает поисковый запрос и выдачу', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [
+    { id: 9, title: 'Разработчик', employer_id: 4 },
+    { id: 10, title: 'Тестировщик', employer_id: 4 },
+  ];
+  await page.goto('/');
+  const search = page.locator('#vacancies-query');
+  await search.fill('Разработчик');
+  await search.press('Enter');
+  await expect(page.locator('.vacancy-card')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Разработчик', exact: true }).click();
+  await expect(page).toHaveURL('/vacancies/9');
+  await page.goBack();
+  await expect(search).toHaveValue('Разработчик');
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Разработчик']);
+});
+
 test('каталог фильтрует вакансии по зарплате и сбрасывает фильтр', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [
