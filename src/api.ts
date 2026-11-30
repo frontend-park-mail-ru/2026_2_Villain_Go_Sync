@@ -683,7 +683,8 @@ export async function getMyApplications(
  * @throws {ApiError} Сервер недоступен, ответил ошибкой или прислал не список.
  */
 export async function getVacancies({ signal, employerId }: { signal?: AbortSignal; employerId?: number } = {}): Promise<Vacancy[]> {
-  const vacancies = await getList<Vacancy>('/vacancies', signal);
+  const path = employerId === undefined ? '/vacancies' : `/vacancies?employer_id=${employerId}`;
+  const vacancies = await getList<Vacancy>(path, signal);
   return employerId === undefined ? vacancies : vacancies.filter((vacancy) => vacancy.employer_id === employerId);
 }
 

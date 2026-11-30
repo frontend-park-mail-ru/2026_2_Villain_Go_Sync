@@ -82,6 +82,19 @@ test('гость открывает профиль компании из вак�
   expect(state.requests).not.toContain('/api/employer/vacancies');
 });
 
+test('каталог компании проверяет владельца вакансии, если API игнорирует фильтр', async ({ page }) => {
+  await mockPublicProfiles(page, null);
+  await page.route('**/api/vacancies?*', (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    const items = cursor ? [vacancy] : [{ ...vacancy, id: 11, employer_id: 99, title: 'Чужая вакансия' }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? null : 'next' } } } });
+  });
+
+  await page.goto('/?employer_id=8');
+  await expect(page.locator('.vacancy-card__title')).toHaveText([vacancy.title]);
+  await expect(page.getByText('Чужая вакансия')).toHaveCount(0);
+});
+
 test('работодатель открывает профиль соискателя из резюме', async ({ page }) => {
   await mockPublicProfiles(page, 'employer');
   await page.goto('/resumes/6');

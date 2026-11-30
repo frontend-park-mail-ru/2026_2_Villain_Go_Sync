@@ -1,7 +1,7 @@
 import { conditions, workLabel } from '../components/work-options';
 import { ListFilters } from '../components/ListFilters';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
-import { getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
+import { getVacancies, getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
 import { formatPublished, formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
 import template from './VacanciesPage.hbs';
@@ -148,6 +148,13 @@ export default class VacanciesPage implements Page {
         this.#renderLegacyList(response, append);
         return;
       }
+      if (employerId && response.items.some((item) => item.employer_id !== employerId)) {
+        const vacancies = await getVacancies({ signal, employerId });
+        if (signal.aborted) { return; }
+        this.#legacyVacancies = vacancies;
+        this.#renderLegacyList(vacancies, false, this.#vacancies.length + PAGE_SIZE);
+        return;
+      }
 
       this.#renderList(response.items, append);
       this.#nextCursor = response.nextCursor ?? undefined;
@@ -208,8 +215,9 @@ export default class VacanciesPage implements Page {
    * Фильтрует ответ API прежнего формата, когда сервер присылает весь список.
    * @param allVacancies Вакансии из ответа без курсора.
    * @param append Добавить полученные вакансии к текущему списку.
+   * @param limit Количество карточек при показе накопленной выдачи.
    */
-  #renderLegacyList(allVacancies: Vacancy[], append: boolean): void {
+  #renderLegacyList(allVacancies: Vacancy[], append: boolean, limit = PAGE_SIZE): void {
     const query = this.#query.toLowerCase();
     const selectedCategory = this.#selectedCategory;
     const employerId = this.#companyFilter;
@@ -219,8 +227,8 @@ export default class VacanciesPage implements Page {
     ));
     const matching = employerId ? found.filter((vacancy) => vacancy.employer_id === employerId) : found;
     const start = append ? this.#vacancies.length : 0;
-    this.#renderList(matching.slice(start, start + PAGE_SIZE), append);
-    this.#more.hidden = start + PAGE_SIZE >= matching.length;
+    this.#renderList(matching.slice(start, start + limit), append);
+    this.#more.hidden = start + limit >= matching.length;
   }
 
   /**
