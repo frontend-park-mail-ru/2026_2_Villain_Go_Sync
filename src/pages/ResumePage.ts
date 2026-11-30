@@ -147,7 +147,7 @@ export default class ResumePage implements Page {
       cancelLabel: 'Отмена',
     });
 
-    if (!isConfirmed) {
+    if (!isConfirmed || this.#abortController.signal.aborted) {
       return;
     }
 
@@ -156,12 +156,13 @@ export default class ResumePage implements Page {
     try {
       await deleteResume(this.#id);
     } catch (error) {
-      showToast((error as Error).message, 'error');
+      if (!this.#abortController.signal.aborted) { showToast((error as Error).message, 'error'); }
       return;
     } finally {
       this.#isDeleting = false;
     }
 
+    if (this.#abortController.signal.aborted) { return; }
     showToast('Резюме удалено');
     this.#router.navigate('/resumes');
   }

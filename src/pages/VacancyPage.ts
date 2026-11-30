@@ -216,7 +216,7 @@ export default class VacancyPage implements Page {
       cancelLabel: 'Отмена',
     });
 
-    if (!isConfirmed) {
+    if (!isConfirmed || this.#abortController.signal.aborted) {
       return;
     }
 
@@ -225,12 +225,13 @@ export default class VacancyPage implements Page {
     try {
       await deleteVacancy(this.#id);
     } catch (error) {
-      showToast((error as Error).message, 'error');
+      if (!this.#abortController.signal.aborted) { showToast((error as Error).message, 'error'); }
       return;
     } finally {
       this.#isDeleting = false;
     }
 
+    if (this.#abortController.signal.aborted) { return; }
     showToast('Вакансия удалена');
     this.#router.navigate('/my/vacancies');
   }
