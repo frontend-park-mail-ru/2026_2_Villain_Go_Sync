@@ -376,19 +376,46 @@ export function onlineConfRequest(method: string, path: string, body?: unknown, 
 }
 
 const PROFILE_IMAGE_REVISION_KEY = 'hirenoon:profile-image-revision';
+const profileImageRevisions = new Map<string, string>();
 
 /**
  * Восстанавливает адрес последнего изменённого изображения после перезагрузки вкладки.
  * @returns Адрес с версией изображения, если он доступен.
  */
-function readUpdatedProfileImageURL(): URL | null {
+function readLegacyProfileImageURL(): URL | null {
   try {
     const url = sessionStorage.getItem(PROFILE_IMAGE_REVISION_KEY);
     return url ? new URL(url) : null;
   } catch { return null; }
 }
 
-let updatedProfileImageURL = readUpdatedProfileImageURL();
+const legacyProfileImageURL = readLegacyProfileImageURL();
+
+/**
+ * @param url Адрес изображения.
+ * @returns Ключ версии, общий для вариантов одного адреса с разными параметрами.
+ */
+function profileImageRevisionKey(url: URL): string {
+  return `${PROFILE_IMAGE_REVISION_KEY}:${url.origin}${url.pathname}`;
+}
+
+/**
+ * @param url Адрес изображения из API.
+ * @returns Версия после локального изменения или null, если версии ещё нет.
+ */
+function readProfileImageRevision(url: URL): string | null {
+  const key = profileImageRevisionKey(url);
+  try {
+    const revision = localStorage.getItem(key);
+    if (revision) { return revision; }
+  } catch { /* Хранилище браузера может быть недоступно. */ }
+  const revision = profileImageRevisions.get(key);
+  if (revision) { return revision; }
+  if (legacyProfileImageURL?.origin === url.origin && legacyProfileImageURL.pathname === url.pathname) {
+    return legacyProfileImageURL.searchParams.get('image_revision');
+  }
+  return null;
+}
 
 /**
  * Возвращает адрес изображения только с сервера API, учитывая его локальное обновление.
@@ -401,10 +428,8 @@ export function profileImageURL(path?: string | null): string {
     const base = new URL(API_URL, window.location.origin);
     const url = new URL(path, base);
     if (url.origin !== base.origin || !/^https?:$/.test(url.protocol)) { return ''; }
-    if (updatedProfileImageURL?.origin === url.origin && updatedProfileImageURL.pathname === url.pathname) {
-      const revision = updatedProfileImageURL.searchParams.get('image_revision');
-      if (revision) { url.searchParams.set('image_revision', revision); }
-    }
+    const revision = readProfileImageRevision(url);
+    if (revision) { url.searchParams.set('image_revision', revision); }
     return url.href;
   } catch { return ''; }
 }
@@ -436,9 +461,11 @@ export async function saveProfileImage({ id, role }: { id: number; role: UserRol
 
   const collection = isCompany ? 'employers' : 'seekers';
   const url = new URL(`${API_URL}/${collection}/${id}/${field}`, window.location.origin);
-  url.searchParams.set('image_revision', String(Date.now()));
-  updatedProfileImageURL = url;
-  try { sessionStorage.setItem(PROFILE_IMAGE_REVISION_KEY, url.href); } catch { /* Версия доступна до перезагрузки. */ }
+  const key = profileImageRevisionKey(url);
+  const revision = String(Date.now());
+  profileImageRevisions.set(key, revision);
+  try { localStorage.setItem(key, revision); } catch { /* Версия остаётся доступна на открытой странице. */ }
+  url.searchParams.set('image_revision', revision);
   return file ? url.href : '';
 }
 
@@ -736,7 +763,7 @@ export async function deleteVacancy(id: number): Promise<void> {
  * @throws {ApiError} 404 — профиль не заполнен; сервер недоступен или ответил ошибкой.
  */
 export async function getEmployer(id: number, { signal }: { signal?: AbortSignal } = {}): Promise<Employer> {
-  return (await request('GET', `/employers/${id}`, { signal })) as Employer;
+  return (await request('GET', `/employers/${id}`, { signal, cache: 'no-cache' })) as Employer;
 }
 
 /**
@@ -816,7 +843,7 @@ export async function deleteResume(id: number): Promise<void> {
  * @throws {ApiError} 404 — профиль ещё не заполнен; сервер недоступен или ответил ошибкой.
  */
 export async function getSeeker(id: number, { signal }: { signal?: AbortSignal } = {}): Promise<Seeker> {
-  return (await request('GET', `/seekers/${id}`, { signal })) as Seeker;
+  return (await request('GET', `/seekers/${id}`, { signal, cache: 'no-cache' })) as Seeker;
 }
 
 /**

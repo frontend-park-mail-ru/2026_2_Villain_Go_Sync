@@ -9,14 +9,14 @@ const file = { name: 'image.png', mimeType: 'image/png', buffer: replacement };
  * Настраивает существующий профиль с изображением и записывает запросы на изменение.
  * @param {import('@playwright/test').Page} page Страница браузера.
  * @param {string} role Роль владельца.
+ * @param {object} state Общие данные API для нескольких вкладок.
  * @returns {Promise<object>} Состояние ответов API.
  */
-async function setup(page, role) {
+async function setup(page, role, state = { image: original, failImage: false, writes: [] }) {
   const field = role === 'seeker' ? 'avatar' : 'logo';
   const collection = role === 'seeker' ? 'seekers' : 'employers';
   const profilePath = `/api/${collection}/5`;
   const imagePath = `${profilePath}/${field}`;
-  const state = { image: original, failImage: false, writes: [] };
   await page.context().addCookies([{ name: 'csrf_token', value: 'image-token', url: 'http://localhost:8001' }]);
   await page.route('**/api/**', (route) => {
     const request = route.request();
@@ -134,6 +134,13 @@ for (const role of ['seeker', 'employer']) {
     await expect(profile).toHaveJSProperty('naturalWidth', 2);
     await expect(header).toHaveJSProperty('naturalWidth', 2);
     await expect(profile).toHaveAttribute('src', savedSrc);
+    const otherTab = await page.context().newPage();
+    await setup(otherTab, role, state);
+    await otherTab.goto('/profile');
+    await expect(otherTab.locator('.profile__avatar img')).toHaveAttribute('src', savedSrc);
+    await expect(otherTab.locator('.header__avatar img')).toHaveAttribute('src', savedSrc);
+    await expect(otherTab.locator('.profile__avatar img')).toHaveJSProperty('naturalWidth', 2);
+    await otherTab.close();
     await page.locator('#page a[href="/profile/edit"]').click();
     await expect(image).toHaveJSProperty('naturalWidth', 2);
     expect(state.writes).toEqual([{ path, method: 'PUT' }, { path, method: 'PUT' }]);
