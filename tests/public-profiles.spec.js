@@ -154,6 +154,23 @@ test('соискатель не может открыть страницы ра�
   expect(state.requests).not.toContain('/api/employer/applications');
 });
 
+test('прямые ссылки на личные списки и редакторы проверяют роль', async ({ page }) => {
+  let role = 'seeker';
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: { data: path === '/api/me' ? { id: 5, role } : [] } });
+  });
+  for (const path of ['/my/vacancies', '/applicants', '/vacancies/new', '/vacancies/9/edit']) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/');
+  }
+  role = 'employer';
+  for (const path of ['/resumes', '/resumes/new', '/resumes/6/edit']) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/');
+  }
+});
+
 test('действия в подробном отклике помещаются на планшете', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 900 });
   await mockPublicProfiles(page, 'employer');
