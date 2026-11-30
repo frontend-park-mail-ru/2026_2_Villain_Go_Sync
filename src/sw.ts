@@ -4,6 +4,7 @@ import { clientsClaim } from 'workbox-core';
 import { addRoute, createHandlerBoundToURL, precache } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { NetworkFirst } from 'workbox-strategies';
+import { PUBLIC_API_CACHE } from './public-api-cache';
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -26,5 +27,5 @@ addRoute();
 // Кэшируются просмотренные вакансии, справочник и каталог. Личные данные и сессия всегда идут в сеть.
 registerRoute(
   ({ url, request }) => request.method === 'GET' && /^\/api\/(?:vacancies(?:\/[1-9]\d*)?|vacancy-categories)$/.test(url.pathname),
-  new NetworkFirst({ cacheName: 'api', networkTimeoutSeconds: 3 }),
+  new NetworkFirst({ cacheName: PUBLIC_API_CACHE, networkTimeoutSeconds: 3 }),
 );

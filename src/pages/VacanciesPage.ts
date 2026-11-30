@@ -1,7 +1,7 @@
 import { conditions, workLabel } from '../components/work-options';
 import { ListFilters } from '../components/ListFilters';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
-import { getVacancies, getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
+import { ApiError, getCachedVacancies, getVacancies, getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
 import { formatPublished, formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
 import template from './VacanciesPage.hbs';
@@ -28,6 +28,7 @@ export default class VacanciesPage implements Page {
   #abortController = new AbortController();
   #vacancies: Vacancy[] = [];
   #legacyVacancies: Vacancy[] | null = null;
+  #offlineVacancies: Vacancy[] | null = null;
   #pageRequest?: AbortController;
   #nextCursor?: string;
   #usedCursors = new Set<string>();
@@ -43,6 +44,7 @@ export default class VacanciesPage implements Page {
   #more!: HTMLElement;
   #moreButton!: HTMLButtonElement;
   #moreError!: HTMLElement;
+  #offlineStatus!: HTMLElement;
 
   /**
    * Рисует страницу в контейнер и загружает вакансии.
@@ -59,6 +61,7 @@ export default class VacanciesPage implements Page {
     this.#more = container.querySelector<HTMLElement>('.vacancies__more')!;
     this.#moreButton = this.#more.querySelector<HTMLButtonElement>('button')!;
     this.#moreError = this.#more.querySelector<HTMLElement>('[role="status"]')!;
+    this.#offlineStatus = container.querySelector<HTMLElement>('[data-offline-vacancies]')!;
     this.#moreButton.addEventListener('click', () => this.#load(true));
 
     container.querySelector('.vacancies__search')!.addEventListener('submit', (event) => {
@@ -132,6 +135,12 @@ export default class VacanciesPage implements Page {
       this.#nextCursor = undefined;
       this.#usedCursors.clear();
       this.#more.hidden = true;
+      this.#offlineVacancies = null;
+      this.#offlineStatus.hidden = true;
+    }
+    if (this.#offlineVacancies) {
+      this.#renderLegacyList(this.#offlineVacancies, append);
+      return;
     }
     if (this.#legacyVacancies) {
       this.#renderLegacyList(this.#legacyVacancies, append);
@@ -197,6 +206,16 @@ export default class VacanciesPage implements Page {
       if (append) {
         this.#moreError.hidden = false;
         return;
+      }
+      if (error instanceof ApiError && error.status === 0) {
+        const cached = await getCachedVacancies(PAGE_SIZE, signal).catch(() => null);
+        if (signal.aborted) { return; }
+        if (cached) {
+          this.#offlineVacancies = cached;
+          this.#offlineStatus.hidden = false;
+          this.#renderLegacyList(cached, false);
+          return;
+        }
       }
       this.#results.innerHTML = resultsTemplate({ error: (error as Error).message });
     } finally {
@@ -281,7 +300,7 @@ export default class VacanciesPage implements Page {
       (!selectedCategory || matchesCategory(vacancy, selectedCategory)) &&
       [vacancy.title, vacancy.description, vacancy.company_name, vacancy.city, ...(vacancy.categories ?? [])]
         .some((value) => value?.toLowerCase().includes(query)),
-    ));
+    ), this.#offlineVacancies === allVacancies && this.#listFilters.params.has('order'));
     const matching = employerId ? found.filter((vacancy) => vacancy.employer_id === employerId) : found;
     const start = append ? this.#vacancies.length : 0;
     this.#renderList(matching.slice(start, start + limit), append);

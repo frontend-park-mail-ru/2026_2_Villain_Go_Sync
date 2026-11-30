@@ -1,5 +1,6 @@
 import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
+import { PUBLIC_API_CACHE } from './public-api-cache';
 import { setCurrentUser } from './session';
 
 const STATUS_MESSAGES: Record<number, string> = {
@@ -636,11 +637,47 @@ export async function getVacanciesPage(
   filters: URLSearchParams,
   { limit, cursor, signal }: { limit: number; cursor?: string; signal?: AbortSignal },
 ): Promise<ListPage<Vacancy> | Vacancy[]> {
+  const data = await request('GET', vacancyPagePath(filters, limit, cursor), { signal });
+  return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
+}
+
+/**
+ * @param filters Поисковые параметры.
+ * @param limit Размер страницы.
+ * @param cursor Курсор для продолжения.
+ * @returns Путь страницы каталога относительно API.
+ */
+function vacancyPagePath(filters: URLSearchParams, limit: number, cursor?: string): string {
   const params = new URLSearchParams(filters);
   params.set('limit', String(limit));
   if (cursor) { params.set('cursor', cursor); }
-  const data = await request('GET', `/vacancies?${params}`, { signal });
-  return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
+  return `/vacancies?${params}`;
+}
+
+/**
+ * @param limit Размер страницы, с которым каталог запрашивает выдачу.
+ * @param signal Сигнал отмены поиска.
+ * @returns Сохранённые страницы общего каталога или null, если их нет.
+ */
+export async function getCachedVacancies(limit: number, signal: AbortSignal): Promise<Vacancy[] | null> {
+  if (!('caches' in window)) { return null; }
+  const filters = new URLSearchParams();
+  const usedCursors = new Set<string>();
+  const vacancies = new Map<number, Vacancy>();
+  let cursor: string | undefined;
+  for (;;) {
+    signal.throwIfAborted();
+    const url = new URL(API_URL + vacancyPagePath(filters, limit, cursor), location.origin);
+    const response = await caches.match(url.href, { cacheName: PUBLIC_API_CACHE });
+    if (!response?.ok) { return cursor === undefined ? null : [...vacancies.values()]; }
+    const data = normalizeAPIText(getField(await readBody(response), 'data') ?? []);
+    const page: ListPage<Vacancy> = Array.isArray(data) ? { items: data, nextCursor: null } : readListPage<Vacancy>(data);
+    for (const item of page.items) { vacancies.set(item.id, item); }
+    cursor = page.nextCursor ?? undefined;
+    if (cursor === undefined || usedCursors.has(cursor)) { break; }
+    usedCursors.add(cursor);
+  }
+  return [...vacancies.values()];
 }
 
 /** Изменение этапа отклика. */
