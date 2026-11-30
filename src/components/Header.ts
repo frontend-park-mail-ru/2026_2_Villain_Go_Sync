@@ -53,14 +53,14 @@ export default class Header {
     });
 
     onSessionChange(() => this.#update());
-    onProfileAvatarChange((change) => {
+    onProfileAvatarChange((change, remote) => {
       const user = getCurrentUser();
       const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
       if (user?.id !== change.id || user.role !== change.role || !avatar) { return; }
       if ('url' in change) {
         this.#imageRequest?.abort();
         this.#savedImageURL = change.url;
-        this.#previewImageURL = null;
+        if (!remote) { this.#previewImageURL = null; }
         this.#renderAvatar(avatar, user.role);
       } else if ('previewUrl' in change) {
         this.#previewImageURL = change.previewUrl;

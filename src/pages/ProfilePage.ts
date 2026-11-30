@@ -1,7 +1,7 @@
 import { recordText, workLabel } from '../components/work-options';
 import jobsTemplate from './ProfileJobs.hbs';
 import { formatSalary } from '@hirenoon/format';
-import { getCompanyInitial, getProfileInitials, mountImage } from '../components/profile-images';
+import { getCompanyInitial, getProfileInitials, mountProfileAvatar } from '../components/profile-images';
 import { ApiError, getEmployerVacancies, profileImageURL, getEmployer, getSeeker, type Employer, type Seeker } from '../api';
 import type { Page } from '../router';
 import { getCurrentUser } from '../session';
@@ -106,7 +106,10 @@ export default class ProfilePage implements Page {
       : [{ label: 'Контактная почта', value: seeker?.contact_email }, { label: 'Мессенджер', value: seeker?.messenger }];
     this.#container.innerHTML = template({ heading, isCompany, sections, info, contacts, ...description });
     const avatar = this.#container.querySelector<HTMLElement>('.profile__avatar');
-    if (avatar) { mountImage(avatar, imageUrl, description.initials ? String(description.initials) : { role: user.role }); }
+    if (avatar) {
+      mountProfileAvatar(avatar, imageUrl, description.initials ? String(description.initials) : { role: user.role },
+        { id: user.id, role: user.role }, signal);
+    }
     const jobs = this.#container.querySelector<HTMLElement>('[data-company-jobs]');
     if (jobs) {
       try {

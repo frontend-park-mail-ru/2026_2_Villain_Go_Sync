@@ -1,6 +1,6 @@
 import { ApiError, getEmployer, getSeeker, getVacancies, profileImageURL, type Employer, type Seeker, type UserRole } from '../api';
 import { experienceRecords, experienceSummary, preferredWork, seekerContacts } from '../components/career-view';
-import { getCompanyInitial, getProfileInitials, mountImage } from '../components/profile-images';
+import { getCompanyInitial, getProfileInitials, mountProfileAvatar } from '../components/profile-images';
 import { conditions, workLabel } from '../components/work-options';
 import { isProfileComplete } from '../profile-required';
 import { formatSalary } from '@hirenoon/format';
@@ -63,7 +63,7 @@ class PublicProfilePage implements Page {
       const details = isCompany ? this.#companyDetails(profile as Employer) : this.#seekerDetails(profile as Seeker);
       this.#container.innerHTML = template({ ...page, ...details });
       const avatar = this.#container.querySelector<HTMLElement>('.profile__avatar')!;
-      mountImage(avatar, profileImageURL(details.image), details.initials);
+      mountProfileAvatar(avatar, profileImageURL(details.image), details.initials, { id: this.id, role: this.role }, signal);
       const jobs = this.#container.querySelector<HTMLElement>('[data-company-jobs]');
       if (jobs) { void this.#loadJobs(jobs); }
     } catch (error) {
