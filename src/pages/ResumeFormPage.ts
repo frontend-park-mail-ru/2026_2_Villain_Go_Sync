@@ -228,6 +228,7 @@ export default class ResumeFormPage implements Page {
     const format = workLabel('work_format', fields.work_format);
     const employment = workLabel('employment_type', fields.employment_type);
     const schedule = workLabel('work_schedule', fields.work_schedule);
+    const skills = (fields.skills ?? []).map(({ name }) => name);
     updateEditorSummary(this.#form!, {
       'target-position': fields.target_position || fields.title,
       salary: typeof fields.salary_from === 'number' && Number.isFinite(fields.salary_from)
@@ -237,11 +238,12 @@ export default class ResumeFormPage implements Page {
       experience: [...experience, fields.experience].filter(Boolean).join('\n'),
       education: [...education, fields.education].filter(Boolean).join('\n'),
       projects: projects.filter(Boolean).join('\n'),
+      skills: skills.join(', '),
       'location-format': join([fields.city, format]),
       'employment-schedule': join([employment, schedule]),
       'experience-duration': experienceSummary(fields.experience_items),
       description: fields.description.slice(0, 500),
-    }, (fields.skills ?? []).map(({ name }) => name));
+    }, skills);
   }
 
   /**
