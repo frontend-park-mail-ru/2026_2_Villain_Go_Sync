@@ -77,6 +77,22 @@ for (const role of ['seeker', 'employer']) {
   });
 }
 
+test('отклик недоступен до проверки ранее отправленной заявки', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [{ id: 9, employer_id: 4, seeker_id: 5, title: 'Frontend' }];
+  const pending = Promise.withResolvers();
+  await page.route('**/api/seeker/applications', async (route) => {
+    await pending.promise;
+    return route.fulfill({ json: { data: [{ id: 1, vacancy_id: 9 }] } });
+  });
+  try {
+    await page.goto('/vacancies/9');
+    await expect(page.getByRole('button', { name: 'Проверяем отклик…' })).toBeDisabled();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally { pending.resolve(); }
+  await expect(page.getByRole('button', { name: 'Вы уже откликнулись' })).toBeDisabled();
+});
+
 test('РК2: отправка отклика с выбранным резюме', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 9, employer_id: 4, seeker_id: 5, title: 'Frontend', company_name: 'Компания', salary_from: null, salary_to: null }];
