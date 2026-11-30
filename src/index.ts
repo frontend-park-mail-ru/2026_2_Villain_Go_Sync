@@ -75,6 +75,7 @@ if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
  */
 async function startApplication(): Promise<void> {
   const isPublic = window.location.pathname === '/' || /^\/(vacancies|resumes|employers)\/[1-9]\d*\/?$/.test(window.location.pathname);
+  const isAuth = /^\/(login|register)\/?$/.test(window.location.pathname);
   if (isPublic) {
     sessionRestoring = restoreSession().catch(() => {
       showToast('Не удалось проверить вход. Для проверки сессии обновите страницу', 'error');
@@ -83,10 +84,12 @@ async function startApplication(): Promise<void> {
     try {
       await restoreSession();
     } catch {
-      const container = document.getElementById('page')!;
-      container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button button_secondary" type="button" data-session-retry>Повторить</button></section>';
-      container.querySelector('button')!.addEventListener('click', () => { void startApplication(); }, { once: true });
-      return;
+      if (!isAuth) {
+        const container = document.getElementById('page')!;
+        container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button button_secondary" type="button" data-session-retry>Повторить</button></section>';
+        container.querySelector('button')!.addEventListener('click', () => { void startApplication(); }, { once: true });
+        return;
+      }
     }
   }
 
