@@ -1,6 +1,6 @@
 import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
-import { setCurrentUser, type SessionUser } from './session';
+import { setCurrentUser } from './session';
 
 const STATUS_MESSAGES: Record<number, string> = {
   0: 'Не удалось связаться с сервером',
@@ -487,8 +487,6 @@ export async function register({ email, password, role }: Credentials & { role: 
 
     throw error;
   }
-
-  await loadCurrentUser();
 }
 
 /**
@@ -509,8 +507,6 @@ export async function login({ email, password }: Credentials): Promise<void> {
 
     throw error;
   }
-
-  await loadCurrentUser();
 }
 
 /**
@@ -523,32 +519,19 @@ export async function logout(): Promise<void> {
 }
 
 /**
- * Запрашивает у бэкенда, кто вошёл, и запоминает пользователя.
+ * Запрашивает у бэкенда, кто вошёл, и запоминает пользователя с подтверждёнными ID и ролью.
  * @throws {ApiError} Сессии нет или сервер ответил ошибкой.
  */
-async function fetchCurrentUser(): Promise<void> {
+export async function fetchCurrentUser(): Promise<void> {
   const data = await request('GET', '/me');
   const id = getField(data, 'id');
   const role = getField(data, 'role');
 
-  const user: SessionUser = {
-    id: typeof id === 'number' ? id : null,
-    role: role === 'seeker' || role === 'employer' ? role : null,
-  };
-
-  setCurrentUser(user);
-}
-
-/**
- * Запоминает пользователя сразу после входа или регистрации. Если узнать данные не удалось,
- * пользователь всё равно считается вошедшим: cookie сессии бэкенд уже поставил.
- */
-async function loadCurrentUser(): Promise<void> {
-  try {
-    await fetchCurrentUser();
-  } catch {
-    setCurrentUser({ id: null, role: null });
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || (role !== 'seeker' && role !== 'employer')) {
+    throw new ApiError(502);
   }
+
+  setCurrentUser({ id, role });
 }
 
 /**
