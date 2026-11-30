@@ -19,14 +19,20 @@ function profileGroups(profile: Seeker, career: boolean): Group[] {
       const display = experienceRecords([record])[0];
       return display?.title ? [{ ...display, record }] : [];
     }) },
-    { name: 'education_items', title: 'Образование', options: (profile.education_items ?? []).map((record) => ({
-      title: String(record.institution ?? ''), caption: [record.specialization, record.completion_year].filter(Boolean).join(' · '), record,
-    })) },
+    { name: 'education_items', title: 'Образование', options: (profile.education_items ?? []).map((record) => {
+      const [institution, specialization, type, year] = [record.institution, record.specialization, record.record_type, record.completion_year]
+        .map((value) => String(value ?? '').trim());
+      const title = institution || specialization || type || (year ? 'Образование' : '');
+      const caption = [specialization, type, year].filter((value) => value && value !== title).join(' · ');
+      return { title, caption, record };
+    }) },
   ] : [
     { name: 'skills', title: 'Навыки', options: (profile.skills ?? []).map(({ name }) => ({ title: name, record: { name } })) },
-    { name: 'projects', title: 'Проекты', options: (profile.projects ?? []).map((record) => ({
-      title: String(record.title ?? ''), caption: String(record.description ?? ''), record,
-    })) },
+    { name: 'projects', title: 'Проекты', options: (profile.projects ?? []).map((record) => {
+      const [name, url, description] = [record.title, record.url, record.description].map((value) => String(value ?? '').trim());
+      const title = name || url || description;
+      return { title, caption: description === title ? '' : description, record };
+    }) },
   ];
   return groups.map((group) => ({ ...group, options: group.options.filter(({ title }) => title.trim()) }))
     .filter(({ options }) => options.length);
