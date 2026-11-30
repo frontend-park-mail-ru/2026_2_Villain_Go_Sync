@@ -3,6 +3,7 @@ import type { DetailRecord, Seeker } from '../api';
 
 const monthFormat = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const plural = new Intl.PluralRules('ru');
+const DAY_MS = 86_400_000;
 
 interface ProfileRecord {
   title: string;
@@ -33,22 +34,52 @@ export function experienceRecords(records?: DetailRecord[] | null): ProfileRecor
 }
 
 /**
- * Считает месяцы работы, объединяя пересекающиеся периоды.
+ * Определяет дату через несколько календарных месяцев, учитывая длину последнего месяца.
+ * @param start Начало периода в миллисекундах.
+ * @param months Количество месяцев после начала.
+ * @returns Дата в миллисекундах.
+ */
+function afterMonths(start: number, months: number): number {
+  const date = new Date(start);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months + 1, 0);
+  date.setUTCDate(Math.min(day, date.getUTCDate()));
+  return date.getTime();
+}
+
+/**
+ * Считает длительность работы, объединяя пересекающиеся периоды.
  * @param records Записи об опыте работы из API.
  * @returns Стаж для краткой подписи профиля.
  */
 export function experienceSummary(records?: DetailRecord[] | null): string {
   const monthIndex = (date: Date): number => date.getUTCFullYear() * 12 + date.getUTCMonth();
-  const now = monthIndex(new Date());
+  const toDay = (time: number): number => Math.floor(time / DAY_MS) * DAY_MS;
+  const now = toDay(Date.now());
   const periods = (records ?? []).map(({ started_on, ended_on, is_current }) => ({
-    start: monthIndex(new Date(String(started_on))),
-    end: is_current ? now : Math.min(monthIndex(new Date(String(ended_on))), now),
+    start: toDay(Date.parse(String(started_on))),
+    end: is_current ? now : Math.min(toDay(Date.parse(String(ended_on))), now),
   })).filter(({ start, end }) => Number.isFinite(start) && end > start).sort((first, second) => first.start - second.start);
-  let months = 0;
-  let lastEnd = -Infinity;
-  for (const { start, end } of periods) {
-    months += Math.max(0, end - Math.max(start, lastEnd));
-    lastEnd = Math.max(lastEnd, end);
+  const merged: typeof periods = [];
+  for (const period of periods) {
+    const previous = merged.at(-1);
+    if (previous && period.start <= previous.end) { previous.end = Math.max(previous.end, period.end); }
+    else { merged.push(period); }
+  }
+  let duration = 0;
+  let days = 0;
+  for (const { start, end } of merged) {
+    days += (end - start) / DAY_MS;
+    let whole = monthIndex(new Date(end)) - monthIndex(new Date(start));
+    if (afterMonths(start, whole) > end) { whole--; }
+    const anniversary = afterMonths(start, whole);
+    duration += whole + (end - anniversary) / (afterMonths(start, whole + 1) - anniversary);
+  }
+  const months = Math.floor(duration);
+  if (!months && days) {
+    const dayWord = { one: 'день', few: 'дня', many: 'дней', other: 'дня', zero: 'дней', two: 'дня' }[plural.select(days)];
+    return `${days} ${dayWord} опыта`;
   }
   const years = Math.floor(months / 12);
   const yearWord = { one: 'год', few: 'года', many: 'лет', other: 'лет', zero: 'лет', two: 'года' }[plural.select(years)];
