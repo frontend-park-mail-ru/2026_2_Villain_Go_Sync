@@ -128,8 +128,8 @@ export function openApplicationDialog(vacancyId: number, resumes: Resume[], sign
             showToast(APPLICATIONS_DISABLED, 'error');
             return;
           }
-          showToast(getApplyError(error), 'error');
           if (error instanceof ApiError && error.status === 409 && resumes.length === 1) { dialog.close('sent'); }
+          showToast(getApplyError(error), 'error');
         }
         return;
       } finally {
