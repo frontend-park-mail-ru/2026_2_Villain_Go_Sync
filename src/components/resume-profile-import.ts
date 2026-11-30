@@ -5,7 +5,7 @@ import { mountEditorDetails, readEditorDetails } from './editor-details';
 import { showToast } from './toast';
 import template from './ResumeProfilePicker.hbs';
 
-type Option = { title: string; caption?: string; record: DetailRecord };
+type Option = { title: string; caption?: string; text?: string; record: DetailRecord };
 type Group = { name: keyof Pick<Seeker, 'experience_items' | 'education_items' | 'skills' | 'projects'>; title: string; options: Option[] };
 
 /**

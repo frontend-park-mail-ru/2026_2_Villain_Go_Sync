@@ -13,6 +13,7 @@
             <input type="checkbox" data-profile-group="{{../name}}" value="{{@index}}">
             <span>{{title}}</span>
             {{#if caption}}<small>{{caption}}</small>{{/if}}
+            {{#if text}}<small class="resume-profile-picker__details">{{text}}</small>{{/if}}
           </label>
         {{/each}}
       </fieldset>

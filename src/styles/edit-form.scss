@@ -200,6 +200,7 @@
     font-size: 14px;
     p { margin: 4px 0 0; color: var(--color-text-muted); }
   }
+  &__details { grid-column: 2 / -1; white-space: pre-wrap; }
   &__actions {
     position: static; margin-top: 0; box-shadow: none;
     .button { min-width: 0; max-width: 100%; min-height: 48px; height: auto; text-align: center; white-space: normal; }
