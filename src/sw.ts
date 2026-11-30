@@ -23,9 +23,8 @@ registerRoute(new NavigationRoute(async (options) => {
 }, { denylist: [/^\/api(?:\/|\?|$)/, /^\/admin\/onlineconf(?:\/|\?|$)/] }));
 addRoute();
 
-// Кэшируется только общий список вакансий. Ответы, зависящие от сессии (например, /api/me), всегда идут в сеть:
-// устаревшая копия показала бы пользователя вошедшим после выхода.
+// Кэшируются просмотренные вакансии, справочник и каталог. Личные данные и сессия всегда идут в сеть.
 registerRoute(
-  ({ url, request }) => request.method === 'GET' && url.pathname === '/api/vacancies',
+  ({ url, request }) => request.method === 'GET' && /^\/api\/(?:vacancies(?:\/[1-9]\d*)?|vacancy-categories)$/.test(url.pathname),
   new NetworkFirst({ cacheName: 'api', networkTimeoutSeconds: 3 }),
 );
