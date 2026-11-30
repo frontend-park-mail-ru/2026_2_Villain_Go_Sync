@@ -10,6 +10,7 @@ import template from './ApplicantPreview.hbs';
  * @param details Подписи карточки отклика.
  * @param details.date Дата получения отклика.
  * @param details.actionTitle Заголовок подтверждения действия на странице отклика.
+ * @param details.chooseStage Показывать выбор этапа в диалоге действия.
  * @param signal Сигнал ухода со страницы откликов.
  * @param refresh Обновляет доску после подтверждения сервером.
  * @param nextStage Этап целевой колонки при перетаскивании.
@@ -17,7 +18,7 @@ import template from './ApplicantPreview.hbs';
 export function openApplicantPreview(
   container: HTMLElement,
   applicant: Applicant,
-  details: { date: string; actionTitle?: string },
+  details: { date: string; actionTitle?: string; chooseStage?: boolean },
   signal: AbortSignal,
   refresh: () => void,
   nextStage?: string,

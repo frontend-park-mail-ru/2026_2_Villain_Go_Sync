@@ -34,12 +34,19 @@ export default class ApplicantsPage implements Page {
   #query = '';
   #vacancy = 0;
   #days = 0;
-  #view = 'board';
+  #compact = window.matchMedia('(max-width: 768px), (hover: none) and (pointer: coarse)');
+  #selectedView?: string;
+  #boardStage = '';
   #page = 1;
   #search!: HTMLFormElement;
   #input!: HTMLInputElement;
   #content!: HTMLElement;
   #loadingStatus!: HTMLElement;
+
+  /** @returns Выбранный вид или вид по умолчанию для текущего экрана. */
+  get #view(): string {
+    return this.#selectedView ?? (this.#compact.matches ? 'cards' : 'board');
+  }
 
   /**
    * Рисует страницу в контейнер и загружает отклики.
@@ -65,24 +72,40 @@ export default class ApplicantsPage implements Page {
       for (const select of this.#search.querySelectorAll('select')) { select.selectedIndex = 0; }
       this.#applyFilters(true);
     });
-    for (const button of container.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+    const viewButtons = container.querySelectorAll<HTMLButtonElement>('[data-view]');
+    const updateView = (): void => {
+      for (const button of viewButtons) {
+        button.setAttribute('aria-pressed', String(button.dataset.view === this.#view));
+      }
+      if (this.#applicants) { this.#renderList(); }
+      else if (this.#content.ariaBusy === 'true') { this.#renderLoading(); }
+    };
+    for (const button of viewButtons) {
       button.addEventListener('click', () => {
-        this.#view = button.dataset.view!;
-        container.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
-        if (this.#applicants) {
-          this.#renderList();
-        } else if (this.#content.ariaBusy === 'true') {
-          this.#renderLoading();
-        }
+        this.#selectedView = button.dataset.view;
+        updateView();
       });
     }
+    this.#compact.addEventListener('change', updateView, { signal: this.#abortController.signal });
+    updateView();
 
-    const openPreview = (id: number, nextStage?: string): void => {
+    this.#content.addEventListener('change', (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLSelectElement) || !target.matches('[data-board-stage]')) { return; }
+      this.#boardStage = target.value;
+      const focused = document.activeElement === target;
+      this.#renderList();
+      if (focused) { this.#content.querySelector<HTMLSelectElement>('[data-board-stage]')?.focus({ preventScroll: true }); }
+    });
+
+    const openPreview = (id: number, nextStage?: string, chooseStage = false): void => {
       const applicant = (this.#searchResults ?? this.#applicants)?.find((item) => item.application_id === id);
       if (!applicant) { return; }
       const date = new Date(applicant.applied_at);
       openApplicantPreview(container, applicant, {
         date: Number.isNaN(date.getTime()) ? '' : dateFormat.format(date),
+        actionTitle: chooseStage ? 'Изменить этап отклика' : undefined,
+        chooseStage,
       }, this.#abortController.signal, () => this.#refreshStatus(applicant), nextStage);
     };
 
@@ -114,7 +137,7 @@ export default class ApplicantsPage implements Page {
 
       const preview = target.closest<HTMLElement>('[data-preview]');
       if (preview) {
-        openPreview(Number(preview.dataset.preview));
+        openPreview(Number(preview.dataset.preview), undefined, preview.hasAttribute('data-change-stage'));
       } else if (page) {
         this.#page = Number(page);
         this.#renderList();
@@ -183,12 +206,15 @@ export default class ApplicantsPage implements Page {
 
   /** Показывает заглушки для выбранного вида откликов. */
   #renderLoading(): void {
+    const board = this.#view === 'board';
+    const compactBoard = board && this.#compact.matches;
     this.#content.innerHTML = resultsTemplate({
       isLoading: true,
       hasResults: true,
-      board: this.#view === 'board',
+      board,
+      compactBoard,
       table: this.#view === 'table',
-      columns: STAGES,
+      columns: compactBoard ? STAGES.slice(0, 1) : STAGES,
       skeletons: Array.from({ length: SKELETON_COUNT }),
     });
   }
@@ -306,7 +332,9 @@ export default class ApplicantsPage implements Page {
 
     this.#search.hidden = false;
 
-    const records = this.#view === 'board' ? found : found.slice((this.#page - 1) * PAGE_SIZE, this.#page * PAGE_SIZE);
+    const board = this.#view === 'board';
+    const compactBoard = board && this.#compact.matches;
+    const records = board ? found : found.slice((this.#page - 1) * PAGE_SIZE, this.#page * PAGE_SIZE);
     const applicants = records.map((applicant) => {
       const date = new Date(applicant.applied_at);
 
@@ -327,15 +355,22 @@ export default class ApplicantsPage implements Page {
     });
     const stages = [...STAGES];
     if (applicants.some((item) => item.status.type === 'unknown')) { stages.push({ type: 'unknown', title: 'Другой статус' }); }
+    const columns = board ? stages.map((stage) => {
+      const cards = applicants.filter((item) => item.status.type === stage.type);
+      return { ...stage, count: cards.length, cards };
+    }) : [];
+    const activeColumn = compactBoard
+      ? columns.find(({ type }) => type === this.#boardStage) ?? columns.find(({ count }) => count > 0)
+      : undefined;
     this.#content.innerHTML = resultsTemplate({
       applicants, total: found.length, hasResults: applicants.length > 0,
-      board: this.#view === 'board', table: this.#view === 'table',
-      columns: stages.map((stage) => {
-        const cards = applicants.filter((item) => item.status.type === stage.type);
-        return { ...stage, count: cards.length, cards };
-      }),
+      board, compactBoard, table: this.#view === 'table',
+      columns: activeColumn ? [activeColumn] : columns,
+      boardStages: activeColumn
+        ? columns.map(({ type, title, count }) => ({ type, title, count, selected: type === activeColumn.type }))
+        : [],
       hasQuery: Boolean(this.#query || this.#vacancy || this.#days),
-      pagination: this.#view === 'board' ? '' : renderPagination(this.#page, pageCount),
+      pagination: board ? '' : renderPagination(this.#page, pageCount),
     });
     mountCardImages(this.#content);
   }
