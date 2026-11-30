@@ -125,10 +125,15 @@ test('работодатель открывает подробности отк�
   await expect(page.getByText(/Начато рассмотрение/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Редактировать заметку' }).click();
-  await page.getByRole('textbox', { name: 'Заметка в этой вкладке' }).fill('Обсудить опыт работы с Go');
+  await page.getByRole('textbox', { name: 'Заметка в этом браузере' }).fill('Обсудить опыт работы с Go');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await page.reload();
   await expect(page.getByText('Обсудить опыт работы с Go')).toBeVisible();
+  const newTab = await page.context().newPage();
+  await mockPublicProfiles(newTab, 'employer');
+  await newTab.goto('/applicants/3');
+  await expect(newTab.getByText('Обсудить опыт работы с Go')).toBeVisible();
+  await newTab.close();
   expect(state.statusUpdates).toEqual([]);
 
   await page.getByRole('button', { name: 'Перевести на собеседование' }).click();

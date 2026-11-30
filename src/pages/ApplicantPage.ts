@@ -5,7 +5,7 @@ import { experienceRecords, experienceSummary, seekerContacts } from '../compone
 import { getProfileInitials, mountImage } from '../components/profile-images';
 import { isProfileForUser } from '../profile-required';
 import type { Page, PageProps } from '../router';
-import { getCurrentUser, onSessionChange } from '../session';
+import { getCurrentUser } from '../session';
 import template from './ApplicantPage.hbs';
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
@@ -145,9 +145,9 @@ export default class ApplicantPage implements Page {
     }, this.#abortController.signal, () => this.#renderApplicant(), stage);
   }
 
-  /** @returns Внутренняя заметка из текущей вкладки. */
+  /** @returns Внутренняя заметка из браузера текущего работодателя. */
   #readNote(): string {
-    try { return this.#noteKey ? sessionStorage.getItem(this.#noteKey) ?? '' : ''; }
+    try { return this.#noteKey ? localStorage.getItem(this.#noteKey) ?? sessionStorage.getItem(this.#noteKey) ?? '' : ''; }
     catch { return ''; }
   }
 
@@ -171,29 +171,21 @@ export default class ApplicantPage implements Page {
   }
 
   /**
-   * Сохраняет заметку для этого отклика и аккаунта в текущей вкладке.
+   * Сохраняет заметку в браузере для этого аккаунта и отклика.
    * @param form Форма заметки.
    */
   #saveNote(form: HTMLFormElement): void {
     const note = this.#noteDraft.trim();
     try {
       if (!this.#noteKey) { throw new Error(); }
-      if (note) { sessionStorage.setItem(this.#noteKey, note); }
-      else { sessionStorage.removeItem(this.#noteKey); }
+      if (note) { localStorage.setItem(this.#noteKey, note); }
+      else { localStorage.removeItem(this.#noteKey); }
+      sessionStorage.removeItem(this.#noteKey);
       this.#note = note;
       this.#container.querySelector('[data-note-text]')!.textContent = note || 'Заметка не добавлена';
       this.#toggleNote(false);
     } catch {
-      form.querySelector('[role=alert]')!.textContent = 'Не удалось сохранить заметку в этой вкладке';
+      form.querySelector('[role=alert]')!.textContent = 'Не удалось сохранить заметку в этом браузере';
     }
   }
 }
-
-onSessionChange(() => {
-  if (getCurrentUser() !== null) { return; }
-  try {
-    for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(notePrefix)) { sessionStorage.removeItem(key); }
-    }
-  } catch { /* Выход доступен при отключённом хранилище. */ }
-});
