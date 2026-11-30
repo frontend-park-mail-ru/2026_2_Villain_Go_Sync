@@ -374,8 +374,10 @@ export default class VacancyFormPage implements Page {
       window.addEventListener('scroll', positionOptions, { passive: true, signal });
       options.addEventListener('mousedown', (event) => {
         const target = event.target as Element;
-        if (event.button === 0 && target.closest('label') && !(target instanceof HTMLInputElement)) {
+        if (event.button === 0 && target.closest('label')) {
+          // WebKit иначе переносит фокус за список до того, как флажок получит click.
           event.preventDefault();
+          if (target instanceof HTMLInputElement) { target.focus({ preventScroll: true }); }
         }
       });
       options.addEventListener('change', () => {
