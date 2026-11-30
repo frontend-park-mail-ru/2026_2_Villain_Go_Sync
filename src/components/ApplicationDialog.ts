@@ -1,5 +1,6 @@
 import { ApiError, applyToVacancy, isFeatureDisabledError, type Resume } from '../api';
 import { APPLICATIONS_DISABLED, currentRuntimeConfig, onRuntimeConfigChange, reportDisabledFeature } from '../runtime-config';
+import { confirmAction } from './Modal';
 import { setFieldError, setLoading } from './form';
 import { getCoverLetterError } from '@hirenoon/validation';
 import { hideToast, showToast } from './toast';
@@ -37,11 +38,29 @@ export function openApplicationDialog(vacancyId: number, resumes: Resume[], sign
 
     const dialog = wrapper.querySelector('dialog')!;
     const form = dialog.querySelector<HTMLFormElement>('.application');
+    const letter = form?.querySelector<HTMLTextAreaElement>('[name="coverLetter"]');
     const button = form?.querySelector<HTMLButtonElement>('[type="submit"]');
     const notice = dialog.querySelector<HTMLElement>('[data-applications-notice]')!;
     const lifetime = new AbortController();
     let isSubmitting = false;
     let isClosed = false;
+    let isConfirming = false;
+
+    const requestClose = async (): Promise<void> => {
+      if (isSubmitting || isConfirming) { return; }
+      if (letter?.value.trim()) {
+        isConfirming = true;
+        const discard = await confirmAction({
+          title: 'Удалить сопроводительное письмо?',
+          text: 'Введённый текст будет потерян.',
+          confirmLabel: 'Удалить письмо',
+          cancelLabel: 'Продолжить редактирование',
+        });
+        isConfirming = false;
+        if (!discard || !dialog.open) { return; }
+      }
+      dialog.close('cancel');
+    };
 
     const updateAvailability = (): void => {
       const enabled = currentRuntimeConfig().applicationsEnabled;
@@ -57,16 +76,12 @@ export function openApplicationDialog(vacancyId: number, resumes: Resume[], sign
       // Клик по самому <dialog> — это клик по затемнению вокруг окна.
       const result = target === dialog ? 'cancel' : target.closest<HTMLElement>('[data-result]')?.dataset.result;
 
-      if (result && !isSubmitting) {
-        dialog.close(result);
-      }
+      if (result) { void requestClose(); }
     });
 
-    // Пока отклик отправляется, Esc не закрывает окно.
     dialog.addEventListener('cancel', (event) => {
-      if (isSubmitting) {
-        event.preventDefault();
-      }
+      event.preventDefault();
+      void requestClose();
     });
 
     const dismiss = (): void => dialog.close();
@@ -93,13 +108,12 @@ export function openApplicationDialog(vacancyId: number, resumes: Resume[], sign
     form?.addEventListener('submit', async (event) => {
       event.preventDefault();
 
-      if (isSubmitting || !button || !currentRuntimeConfig().applicationsEnabled) {
+      if (isSubmitting || !button || !letter || !currentRuntimeConfig().applicationsEnabled) {
         return;
       }
 
       const data = new FormData(form);
       const resumeId = Number(data.get('resume'));
-      const letter = form.querySelector<HTMLTextAreaElement>('[name="coverLetter"]')!;
       const letterError = getCoverLetterError(letter.value);
       setFieldError(letter, letterError);
       if (letterError) { letter.focus(); return; }
