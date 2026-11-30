@@ -30,11 +30,13 @@ function mountRecords(group: HTMLElement): AppendRecords {
   const hidden = group.querySelector<HTMLInputElement>('input[type=hidden]')!;
   const rows = group.querySelector<HTMLElement>('[data-rows]')!;
   const add = group.querySelector<HTMLButtonElement>('[data-add-record]')!;
-  const insert = (record: DetailRecord): void => {
-    rows.insertAdjacentHTML('beforeend', rowTemplate({ fields: config.fields.map(([name, label, type]) => ({
+  const insert = (record: DetailRecord, blankRow?: Element): void => {
+    const markup = rowTemplate({ fields: config.fields.map(([name, label, type]) => ({
       key: name, label, type: type || 'text', value: record[name], isCheckbox: type === 'checkbox', checked: record[name] === true,
       isCompletionYear: name === 'completion_year',
-    })) }));
+    })) });
+    if (blankRow) { blankRow.outerHTML = markup; }
+    else { rows.insertAdjacentHTML('beforeend', markup); }
     add.disabled = rows.childElementCount >= config.limit;
   };
   const sync = (): void => {
@@ -58,7 +60,7 @@ function mountRecords(group: HTMLElement): AppendRecords {
   const render = (): void => {
     rows.replaceChildren();
     add.disabled = false;
-    savedRecords().forEach(insert);
+    savedRecords().forEach((record) => insert(record));
   };
   hidden.addEventListener('change', render);
   render();
@@ -80,14 +82,17 @@ function mountRecords(group: HTMLElement): AppendRecords {
       return type === 'checkbox' ? value === true : String(value ?? '').trim();
     }));
     const existing = new Set(savedRecords().map(signature));
+    const blankRows = [...rows.children].filter((row) => [...row.querySelectorAll<HTMLInputElement>('[data-record-field]')]
+      .every((field) => field.type === 'checkbox' ? !field.checked : !field.value.trim() && !field.validity.badInput));
     let added = 0;
     let limited = false;
     for (const record of records) {
       const key = signature(record);
       if (existing.has(key)) { continue; }
-      if (rows.childElementCount >= config.limit) { limited = true; break; }
+      const blankRow = blankRows.shift();
+      if (!blankRow && rows.childElementCount >= config.limit) { limited = true; break; }
       existing.add(key);
-      insert(record);
+      insert(record, blankRow);
       added++;
     }
     if (added) { hidden.dispatchEvent(new Event('input', { bubbles: true })); }
