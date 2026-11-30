@@ -1,4 +1,5 @@
 import { changeApplicationStatus, getResume, type Applicant } from '../api';
+import { applicationHistory } from './application-status';
 import { mountCardImages } from './profile-images';
 import template from './ApplicantPreview.hbs';
 
@@ -6,9 +7,8 @@ import template from './ApplicantPreview.hbs';
  * Показывает отклик поверх текущего списка и подгружает описание приложенного резюме.
  * @param container Контейнер страницы.
  * @param applicant Данные отклика.
- * @param details Подписи даты и текущего этапа.
+ * @param details Подписи карточки отклика.
  * @param details.date Дата получения отклика.
- * @param details.status Текущий этап.
  * @param details.actionTitle Заголовок подтверждения действия на странице отклика.
  * @param signal Сигнал ухода со страницы откликов.
  * @param refresh Обновляет доску после подтверждения сервером.
@@ -17,13 +17,15 @@ import template from './ApplicantPreview.hbs';
 export function openApplicantPreview(
   container: HTMLElement,
   applicant: Applicant,
-  details: { date: string; status: string; actionTitle?: string },
+  details: { date: string; actionTitle?: string },
   signal: AbortSignal,
   refresh: () => void,
   nextStage?: string,
 ): void {
   const initials = [applicant.first_name, applicant.last_name].map((part) => part.trim().charAt(0)).join('');
-  container.insertAdjacentHTML('beforeend', template({ ...applicant, ...details, initials }));
+  container.insertAdjacentHTML('beforeend', template({
+    ...applicant, ...details, initials, history: applicationHistory(applicant, applicant.applied_at),
+  }));
   const dialog = container.querySelector<HTMLDialogElement>('.candidate-preview')!;
   const controller = new AbortController();
   mountCardImages(dialog);
@@ -60,6 +62,7 @@ export function openApplicantPreview(
       const saved = await changeApplicationStatus(applicant.application_id, { status: stage.value,
         ...(reason.required ? { reason_code: reason.value } : {}), comment: comment.value.trim() });
       if (signal.aborted) { return; }
+      if (applicant.status_history?.length) { applicant.status_history = [...applicant.status_history, saved]; }
       Object.assign(applicant, saved);
       if (dialog.open) { dialog.close(); }
       refresh();

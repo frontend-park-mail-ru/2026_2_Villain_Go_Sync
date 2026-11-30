@@ -42,9 +42,9 @@ export class ListFilters {
       groups: kind === 'catalog' ? [
         ['work_format', 'Формат работы'], ['employment_type', 'Занятость'], ['work_schedule', 'График'], ['experience_level', 'Опыт'],
       ].map(([key, title]) => ({ key, title, options: Object.entries(workOptions[key]).map(([value, label]) => ({ value, label })) }))
-        : [{ key: 'applications', title: resumes ? 'Использование в откликах' : 'Отклики',
-          options: [{ value: 'with', label: resumes ? 'Есть отклики' : 'Есть новые' }, { value: 'without', label: 'Нет откликов' }] },
-        ...(resumes ? [] : [{ key: 'deadline', title: 'Срок приёма', options: [{ value: 'soon', label: 'Скоро истекает' }, { value: 'none', label: 'Без дедлайна' }] }])],
+        : resumes ? [] : [{ key: 'applications', title: 'Отклики',
+          options: [{ value: 'with', label: 'Есть новые' }, { value: 'without', label: 'Нет откликов' }] },
+        { key: 'deadline', title: 'Срок приёма', options: [{ value: 'soon', label: 'Скоро истекает' }, { value: 'none', label: 'Без дедлайна' }] }],
       salary: kind === 'catalog', submit: resumes ? 'Показать резюме' : 'Показать вакансии',
     }));
     const dialog = container.querySelector<HTMLDialogElement>('.list-filters')!;
@@ -106,7 +106,7 @@ export class ListFilters {
       const usage = this.#values.getAll('applications');
       if (usage.length && this.#applicationCounts) {
         const counts = isDraft ? undefined : this.#applicationCounts.get(item.id);
-        const matchesNew = usage.includes('with') && (('currency' in item ? counts?.fresh : counts?.total) ?? 0) > 0;
+        const matchesNew = usage.includes('with') && (counts?.fresh ?? 0) > 0;
         if (!matchesNew && !(usage.includes('without') && !counts?.total)) { return false; }
       }
       const deadlines = this.#values.getAll('deadline');

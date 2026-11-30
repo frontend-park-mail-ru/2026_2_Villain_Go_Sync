@@ -94,7 +94,7 @@ export function startRuntimeConfig(): void {
     controller?.abort();
     window.clearInterval(timer);
     publish(defaults);
-    if (!process.env.RUNTIME_CONFIG_ENABLED || !getCurrentUser()) { return; }
+    if (!getCurrentUser()) { return; }
 
     controller = new AbortController();
     const { signal } = controller;

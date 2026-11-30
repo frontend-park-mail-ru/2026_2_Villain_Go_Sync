@@ -606,8 +606,16 @@ export async function getVacanciesPage(
   return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
 }
 
-/** Отклик соискателя с данными на момент отправки и последним статусом. */
-export interface SeekerApplication {
+/** Изменение этапа отклика. */
+export interface ApplicationStatusEvent {
+  status: string;
+  status_changed_at: string;
+  reason_code: string | null;
+  status_comment: string | null;
+}
+
+/** Отклик соискателя с данными на момент отправки и историей статусов. */
+export interface SeekerApplication extends ApplicationStatusEvent {
   id: number;
   vacancy_id: number;
   vacancy_version: number;
@@ -617,18 +625,26 @@ export interface SeekerApplication {
   resume_title: string;
   cover_letter: string | null;
   created_at: string;
-  status: string;
-  status_changed_at: string;
-  reason_code: string | null;
-  status_comment: string | null;
+  status_history?: ApplicationStatusEvent[];
 }
+
+export type SeekerApplicationGroup = 'all' | 'in_progress' | 'completed';
 
 /**
  * @param signal Сигнал отмены загрузки.
+ * @param filters Фильтры списка откликов.
+ * @param filters.query Поиск по названию вакансии или компании.
+ * @param filters.statusGroup Группа статусов отклика.
  * @returns Отклики текущего соискателя.
  */
-export async function getMyApplications(signal?: AbortSignal): Promise<SeekerApplication[]> {
-  return getList('/seeker/applications', signal);
+export async function getMyApplications(
+  signal?: AbortSignal,
+  { query, statusGroup }: { query?: string; statusGroup?: SeekerApplicationGroup } = {},
+): Promise<SeekerApplication[]> {
+  const params = new URLSearchParams();
+  if (query) { params.set('query', query); }
+  if (statusGroup && statusGroup !== 'all') { params.set('status_group', statusGroup); }
+  return getList(params.size ? `/seeker/applications?${params}` : '/seeker/applications', signal);
 }
 
 /**
@@ -857,6 +873,7 @@ export interface Applicant {
   status_comment?: string | null;
   reason_code?: string | null;
   status_changed_at?: string | null;
+  status_history?: ApplicationStatusEvent[];
   /** Адрес фотографии соискателя; пустой или отсутствующий, если изображения нет. */
   avatar_url?: string | null;
   /** Сопроводительное письмо. */
@@ -879,14 +896,22 @@ export interface Applicant {
  * @param options.signal Сигнал для отмены запроса.
  * @param options.query Поисковый запрос.
  * @param options.vacancyId Ограничение одной вакансией.
+ * @param options.appliedFrom Начало периода в UTC, включительно.
+ * @param options.appliedTo Конец периода в UTC, включительно.
  * @returns Отклики; пустой массив, если их нет.
  * @throws {ApiError} 403 — вакансия чужая; сервер недоступен или ответил ошибкой.
  */
 export async function getEmployerApplicants(
-  { signal, query, vacancyId }: { signal?: AbortSignal; query?: string; vacancyId?: number } = {},
+  { signal, query, vacancyId, appliedFrom, appliedTo }: {
+    signal?: AbortSignal; query?: string; vacancyId?: number; appliedFrom?: string; appliedTo?: string;
+  } = {},
 ): Promise<Applicant[]> {
   const path = vacancyId ? `/vacancies/${vacancyId}/applicants` : '/employer/applications';
-  return getList(query ? `${path}?${new URLSearchParams({ query })}` : path, signal);
+  const params = new URLSearchParams();
+  if (query) { params.set('query', query); }
+  if (appliedFrom) { params.set('applied_from', appliedFrom); }
+  if (appliedTo) { params.set('applied_to', appliedTo); }
+  return getList(params.size ? `${path}?${params}` : path, signal);
 }
 
 /**
@@ -898,7 +923,8 @@ export async function getEmployerApplicants(
  * @param fields.comment Комментарий работодателя.
  * @returns Сохранённый этап и время изменения.
  */
-export async function changeApplicationStatus(id: number, fields: { status: string; reason_code?: string; comment?: string }):
-Promise<Pick<Applicant, 'status' | 'reason_code' | 'status_comment' | 'status_changed_at'>> {
-  return await request('PATCH', '/employer/applications/' + id + '/status', { body: fields }) as Applicant;
+export async function changeApplicationStatus(
+  id: number, fields: { status: string; reason_code?: string; comment?: string },
+): Promise<ApplicationStatusEvent> {
+  return await request('PATCH', '/employer/applications/' + id + '/status', { body: fields }) as ApplicationStatusEvent;
 }

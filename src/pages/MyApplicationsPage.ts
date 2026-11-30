@@ -1,24 +1,27 @@
-import { getMyApplications, getVacancy, type SeekerApplication } from '../api';
+import { getMyApplications, getVacancy, type SeekerApplication, type SeekerApplicationGroup } from '../api';
+import { applicationDate } from '../components/application-status';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import type { Page } from '../router';
-import { applicationDate, seekerApplicationStatus } from './my-application-view';
+import { seekerApplicationStatus } from './my-application-view';
 import template from './MyApplicationsPage.hbs';
 import resultsTemplate from './MyApplicationsResults.hbs';
 
 const plural = new Intl.PluralRules('ru');
 const countLabels = { one: 'отклик', few: 'отклика', many: 'откликов', other: 'откликов', zero: 'откликов', two: 'отклика' };
 const completedStatuses = new Set(['offer', 'rejected', 'accepted']);
+const SEARCH_DELAY = 250;
 
 /** Список откликов текущего соискателя. */
 export default class MyApplicationsPage implements Page {
   #abortController = new AbortController();
-  #applications: SeekerApplication[] = [];
+  #request?: AbortController;
+  #searchTimer?: number;
   #companyLogos = new Map<number, string>();
   #content!: HTMLElement;
   #filters!: HTMLElement;
   #search!: HTMLInputElement;
   #description!: HTMLElement;
-  #filter = 'all';
+  #filter: SeekerApplicationGroup = 'all';
 
   /** @param container Контейнер страницы. */
   render(container: HTMLElement): void {
@@ -28,53 +31,87 @@ export default class MyApplicationsPage implements Page {
     this.#search = this.#filters.querySelector<HTMLInputElement>('input')!;
     this.#description = container.querySelector<HTMLElement>('[data-application-description]')!;
     const { signal } = this.#abortController;
-    this.#search.addEventListener('input', () => this.#renderResults(), { signal });
+    this.#search.addEventListener('input', () => this.#scheduleLoad(SEARCH_DELAY), { signal });
     this.#filters.addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>('[data-filter]');
-      if (!button) { return; }
-      this.#filter = button.dataset.filter!;
-      this.#renderResults();
+      const group = button?.dataset.filter;
+      if (group !== 'all' && group !== 'in_progress' && group !== 'completed') { return; }
+      if (group === this.#filter) { return; }
+      this.#filter = group;
+      this.#scheduleLoad();
     }, { signal });
     this.#content.addEventListener('click', (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>('[data-action]');
-      if (button?.dataset.action === 'retry') { void this.#load(); }
+      if (button?.dataset.action === 'retry') { this.#scheduleLoad(); }
       if (button?.dataset.action === 'reset') {
         this.#search.value = '';
         this.#filter = 'all';
-        this.#renderResults();
+        this.#scheduleLoad();
         this.#search.focus();
       }
     }, { signal });
-    void this.#load();
+    this.#scheduleLoad();
   }
 
   /** Отменяет загрузку и обработчики при уходе со страницы. */
-  destroy(): void { this.#abortController.abort(); }
+  destroy(): void {
+    this.#abortController.abort();
+    this.#request?.abort();
+    window.clearTimeout(this.#searchTimer);
+  }
 
-  /** Загружает отклики для поиска и фильтрации по всей выдаче. */
+  /**
+   * Отменяет устаревшую выдачу и планирует запрос по текущим фильтрам.
+   * @param delay Пауза перед запросом при вводе текста.
+   */
+  #scheduleLoad(delay = 0): void {
+    this.#request?.abort();
+    window.clearTimeout(this.#searchTimer);
+    if (delay) { this.#searchTimer = window.setTimeout(() => { void this.#load(); }, delay); }
+    else { void this.#load(); }
+  }
+
+  /** Запрашивает отклики с текущим поиском и группой статусов. */
   async #load(): Promise<void> {
-    const { signal } = this.#abortController;
+    this.#request = new AbortController();
+    const { signal } = this.#request;
+    const query = this.#search.value.trim();
+    const statusGroup = this.#filter;
+    const filtered = Boolean(query) || statusGroup !== 'all';
+    this.#filters.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.filter === statusGroup));
+    });
     this.#content.innerHTML = resultsTemplate({ loading: true });
     try {
-      const applications = await getMyApplications(signal);
+      const applications = await getMyApplications(signal, { query, statusGroup });
       if (signal.aborted) { return; }
-      this.#applications = applications.filter(({ id }) => Number.isSafeInteger(id) && id > 0)
+      const lowerQuery = query.toLocaleLowerCase('ru');
+      const results = applications.filter((item) => {
+        if (!Number.isSafeInteger(item.id) || item.id <= 0) { return false; }
+        if (!filtered || item.status_history !== undefined) { return true; }
+        const completed = completedStatuses.has(item.status);
+        if (statusGroup !== 'all' && completed !== (statusGroup === 'completed')) { return false; }
+        return !lowerQuery || [item.vacancy_title, item.company_name].some((label) => label?.toLocaleLowerCase('ru').includes(lowerQuery));
+      })
         .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id);
-      this.#renderResults();
-      void this.#loadCompanyLogos();
+      this.#renderResults(results, filtered);
+      void this.#loadCompanyLogos(results, signal);
     } catch {
       if (!signal.aborted) { this.#content.innerHTML = resultsTemplate({ error: true }); }
     }
   }
 
-  /** Загружает логотипы из карточек вакансий и обновляет их без перерисовки списка. */
-  async #loadCompanyLogos(): Promise<void> {
-    const { signal } = this.#abortController;
-    const vacancyIds = new Set(this.#applications.map(({ vacancy_id }) => vacancy_id)
-      .filter((id) => Number.isSafeInteger(id) && id > 0));
+  /**
+   * Загружает логотипы из карточек вакансий и обновляет их без перерисовки списка.
+   * @param applications Текущая выдача.
+   * @param signal Сигнал отмены при смене фильтров или уходе со страницы.
+   */
+  async #loadCompanyLogos(applications: SeekerApplication[], signal: AbortSignal): Promise<void> {
+    const vacancyIds = new Set(applications.map(({ vacancy_id }) => vacancy_id)
+      .filter((id) => Number.isSafeInteger(id) && id > 0 && !this.#companyLogos.has(id)));
     await Promise.all([...vacancyIds].map(async (id) => {
       const vacancy = await getVacancy(id, { signal }).catch(() => null);
-      if (!signal.aborted && vacancy?.logo_url) { this.#companyLogos.set(id, vacancy.logo_url); }
+      if (!signal.aborted && vacancy) { this.#companyLogos.set(id, vacancy.logo_url ?? ''); }
     }));
     if (signal.aborted || !this.#companyLogos.size) { return; }
 
@@ -84,24 +121,20 @@ export default class MyApplicationsPage implements Page {
     mountCardImages(this.#content);
   }
 
-  /** Применяет поиск и выбранный фильтр, сохраняя фокус на элементах управления. */
-  #renderResults(): void {
-    const query = this.#search.value.trim().toLocaleLowerCase('ru');
-    const applications = this.#applications.filter((application) => {
-      const completed = completedStatuses.has(application.status);
-      if (this.#filter !== 'all' && completed !== (this.#filter === 'completed')) { return false; }
-      return !query || [application.vacancy_title, application.company_name].some((label) => label?.toLocaleLowerCase('ru').includes(query));
-    });
+  /**
+   * Показывает результаты и сохраняет доступ к фильтрам при пустой выдаче.
+   * @param applications Отклики, которые нужно показать.
+   * @param filtered Применены ли поиск или группа статусов.
+   */
+  #renderResults(applications: SeekerApplication[], filtered: boolean): void {
     const count = applications.length;
-    this.#filters.hidden = this.#applications.length === 0;
-    this.#description.textContent = this.#filters.hidden
+    const empty = !filtered && count === 0;
+    this.#filters.hidden = empty;
+    this.#description.textContent = empty
       ? 'Здесь будут храниться отклики и изменения их статусов.'
       : 'Отслеживайте этапы рассмотрения заявок в одном месте.';
-    this.#filters.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => {
-      button.setAttribute('aria-pressed', String(button.dataset.filter === this.#filter));
-    });
     this.#content.innerHTML = resultsTemplate({
-      empty: this.#applications.length === 0,
+      empty,
       countLabel: `${count} ${countLabels[plural.select(count)]}`,
       applications: applications.map((application) => ({
         ...application,

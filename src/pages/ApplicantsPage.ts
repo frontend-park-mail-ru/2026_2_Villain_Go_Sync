@@ -10,6 +10,7 @@ import resultsTemplate from './ApplicantsResults.hbs';
 const SKELETON_COUNT = 3;
 const PAGE_SIZE = 12;
 const SEARCH_DELAY = 250;
+const DAY_MS = 86_400_000;
 const STAGES = [
   { type: 'new', title: 'Новые' },
   { type: 'viewed', title: 'Рассмотрение', stage: 'reviewing' },
@@ -32,6 +33,7 @@ export default class ApplicantsPage implements Page {
   #searchTimer?: number;
   #query = '';
   #vacancy = 0;
+  #days = 0;
   #view = 'board';
   #page = 1;
   #search!: HTMLFormElement;
@@ -81,7 +83,6 @@ export default class ApplicantsPage implements Page {
       const date = new Date(applicant.applied_at);
       openApplicantPreview(container, applicant, {
         date: Number.isNaN(date.getTime()) ? '' : dateFormat.format(date),
-        status: applicationStatuses[applicant.status]?.label ?? 'Неизвестный статус',
       }, this.#abortController.signal, () => this.#refreshStatus(applicant), nextStage);
     };
 
@@ -121,7 +122,7 @@ export default class ApplicantsPage implements Page {
       } else if (action === 'reset') {
         this.#search.reset();
       } else if (action === 'retry') {
-        if (this.#query) { void this.#loadSearch(); }
+        if (this.#query || this.#vacancy || this.#days) { void this.#loadSearch(); }
         else { void this.#load(); }
       }
     });
@@ -170,9 +171,10 @@ export default class ApplicantsPage implements Page {
     const vacancies = new Map(this.#applicants.map((item) => [item.vacancy_id, item.vacancy_title]));
     for (const [id, title] of vacancies) { select.add(new Option(title, String(id))); }
     const initialVacancy = Number(new URLSearchParams(location.search).get('vacancy'));
-    if (vacancies.has(initialVacancy)) { select.value = String(initialVacancy); }
-    this.#vacancy = Number(select.value);
-    this.#renderList();
+    if (vacancies.has(initialVacancy)) {
+      select.value = String(initialVacancy);
+      this.#applyFilters(true);
+    } else { this.#renderList(); }
   }
 
   /** Показывает заглушки для выбранного вида откликов. */
@@ -193,16 +195,20 @@ export default class ApplicantsPage implements Page {
    */
   #applyFilters(immediately = false): void {
     const query = this.#input.value.trim();
-    const vacancy = Number(new FormData(this.#search).get('vacancy'));
+    const filters = new FormData(this.#search);
+    const vacancy = Number(filters.get('vacancy'));
+    const days = Number(filters.get('days'));
+    const queryChanged = query !== this.#query;
     this.#page = 1;
 
-    if (query !== this.#query || vacancy !== this.#vacancy) {
+    if (queryChanged || vacancy !== this.#vacancy || days !== this.#days) {
       this.#query = query;
       this.#vacancy = vacancy;
+      this.#days = days;
       this.#cancelSearch();
       this.#searchError = '';
-      if (query) {
-        if (immediately) { void this.#loadSearch(); }
+      if (query || vacancy || days) {
+        if (immediately || !queryChanged || !query) { void this.#loadSearch(); }
         else {
           this.#setLoading('Поиск откликов');
           this.#searchTimer = window.setTimeout(() => { void this.#loadSearch(); }, SEARCH_DELAY);
@@ -235,9 +241,15 @@ export default class ApplicantsPage implements Page {
     this.#searchError = '';
     this.#setLoading('Поиск откликов');
     try {
-      const results = await getEmployerApplicants({ signal, query: this.#query, vacancyId: this.#vacancy });
+      const now = Date.now();
+      const appliedFrom = this.#days ? new Date(now - (this.#days - 1) * DAY_MS).toISOString().slice(0, 10) : undefined;
+      const appliedTo = this.#days ? new Date(now).toISOString().slice(0, 10) : undefined;
+      const results = await getEmployerApplicants({ signal, query: this.#query, vacancyId: this.#vacancy, appliedFrom, appliedTo });
       if (signal.aborted) { return; }
-      this.#searchResults = results;
+      this.#searchResults = appliedFrom && appliedTo ? results.filter((applicant) =>
+        applicant.status_history !== undefined ||
+        (Date.parse(applicant.applied_at) >= Date.parse(appliedFrom) && Date.parse(applicant.applied_at) < Date.parse(appliedTo) + DAY_MS),
+      ) : results;
       this.#page = 1;
     } catch (error) {
       if (!signal.aborted) { this.#searchError = (error as Error).message || 'Ошибка поиска'; }
@@ -281,14 +293,7 @@ export default class ApplicantsPage implements Page {
       this.#content.innerHTML = resultsTemplate({ error: this.#searchError });
       return;
     }
-    const allApplicants = this.#searchResults ?? this.#applicants ?? [];
-    const data = new FormData(this.#search);
-    const vacancy = this.#vacancy;
-    const days = Number(data.get('days'));
-    const found = allApplicants.filter((applicant) =>
-      (!vacancy || applicant.vacancy_id === vacancy) &&
-      (!days || Date.parse(applicant.applied_at) >= Date.now() - days * 86400000),
-    );
+    const found = this.#searchResults ?? this.#applicants ?? [];
     const pageCount = Math.ceil(found.length / PAGE_SIZE);
 
     this.#page = Math.min(this.#page, Math.max(pageCount, 1));
@@ -323,7 +328,7 @@ export default class ApplicantsPage implements Page {
         const cards = applicants.filter((item) => item.status.type === stage.type);
         return { ...stage, count: cards.length, cards };
       }),
-      hasQuery: Boolean(this.#query || vacancy || days),
+      hasQuery: Boolean(this.#query || this.#vacancy || this.#days),
       pagination: this.#view === 'board' ? '' : renderPagination(this.#page, pageCount),
     });
     mountCardImages(this.#content);

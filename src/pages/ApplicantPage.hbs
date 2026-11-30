@@ -53,13 +53,7 @@
         </section>
         <section class="profile__card">
           <h2 class="profile__section-title">История отклика</h2>
-          <ul class="profile__timeline">
-            <li class="profile__caption">{{#if date}}{{date}} · {{/if}}Отклик получен</li>
-            {{#if historyEvent}}
-              <li class="profile__caption">{{historyEvent.date}} · {{historyEvent.text}}</li>
-            {{/if}}
-          </ul>
-          {{#if applicant.status_comment}}<p class="profile__text">{{applicant.status_comment}}</p>{{/if}}
+          {{> "../components/ApplicantHistory"}}
         </section>
       </div>
       <div class="profile__column">

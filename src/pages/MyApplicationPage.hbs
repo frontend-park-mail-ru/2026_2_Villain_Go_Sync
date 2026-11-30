@@ -44,20 +44,17 @@
       <section class="my-application__panel">
         <h2 class="my-application__section-title">История отклика</h2>
         <ol class="my-application__timeline">
-          <li class="my-application__event">
-            <strong>Отклик получен</strong>
-            {{#if sentAt}}<time datetime="{{application.created_at}}">{{sentAt}}</time>{{/if}}
-            <p>Работодатель получил ваше резюме.</p>
-          </li>
-          {{#if status.event}}
-            <li class="my-application__event my-application__event_{{status.type}}">
-              <strong>{{status.event}}</strong>
-              {{#if changed}}<time datetime="{{application.status_changed_at}}">{{changed}}</time>{{/if}}
-              {{#if statusDescription}}<p>{{statusDescription}}</p>{{/if}}
+          {{#each history}}
+            <li class="my-application__event{{#if type}} my-application__event_{{type}}{{/if}}">
+              <strong>{{title}}</strong>
+              {{#if date}}<time datetime="{{timestamp}}">{{date}}</time>{{/if}}
+              {{#if description}}<p>{{description}}</p>{{/if}}
+              {{#if reason}}<p>Причина отказа — {{reason}}</p>{{/if}}
+              {{#if comment}}<p class="my-application__event-comment">{{comment}}</p>{{/if}}
             </li>
-          {{/if}}
+          {{/each}}
         </ol>
-        {{#if status.event}}<p class="my-application__history-note">Показаны отправка отклика и последнее изменение статуса.</p>{{/if}}
+        {{#if partialHistory}}<p class="my-application__history-note">Показаны отправка отклика и последнее изменение статуса.</p>{{/if}}
       </section>
       <section class="my-application__panel">
         <h2 class="my-application__section-title">Детали отклика</h2>

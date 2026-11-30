@@ -28,6 +28,10 @@ async function mockPublicProfiles(page, role) {
     application_id: 3, vacancy_id: 9, seeker_id: 7, resume_id: 6, vacancy_title: vacancy.title,
     first_name: seeker.first_name, last_name: seeker.last_name, resume_title: resume.title,
     status: 'reviewing', status_changed_at: '2026-11-13T15:00:00Z', applied_at: '2026-11-12T15:00:00Z',
+    status_history: [
+      { status: 'created', status_changed_at: '2026-11-12T15:00:00Z', reason_code: null, status_comment: null },
+      { status: 'reviewing', status_changed_at: '2026-11-13T15:00:00Z', reason_code: null, status_comment: 'Резюме на рассмотрении' },
+    ],
     cover_letter: 'Здравствуйте! Меня заинтересовала вакансия.',
   };
   const state = { statusUpdates: [], requests: [] };
@@ -44,6 +48,7 @@ async function mockPublicProfiles(page, role) {
       state.statusUpdates.push(fields);
       const status = { status: fields.status, reason_code: fields.reason_code, status_comment: fields.comment, status_changed_at: '2026-11-14T15:00:00Z' };
       Object.assign(applicant, status);
+      applicant.status_history.push(status);
       return route.fulfill({ json: { data: status } });
     }
     const responses = {
@@ -92,6 +97,11 @@ test('работодатель открывает профиль соискат�
 test('работодатель открывает подробности отклика, сохраняет заметку и меняет этап', async ({ page }) => {
   const state = await mockPublicProfiles(page, 'employer');
   await page.goto('/applicants');
+  await page.getByRole('button', { name: 'Быстрый просмотр' }).click();
+  const preview = page.getByRole('dialog');
+  await expect(preview.getByText(/Начато рассмотрение/)).toBeVisible();
+  await expect(preview.getByText('Резюме на рассмотрении')).toBeVisible();
+  await preview.getByRole('button', { name: 'Закрыть' }).click();
   await page.getByRole('link', { name: 'Анна Смирнова' }).click();
   await expect(page).toHaveURL('/applicants/3');
   await expect(page.getByRole('heading', { name: 'Анна Смирнова' })).toBeVisible();
@@ -115,7 +125,9 @@ test('работодатель открывает подробности отк�
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Причина отказа').selectOption('skills_mismatch');
   await dialog.getByRole('button', { name: 'Сохранить этап' }).click();
-  await expect(page.getByText(/Кандидату отказано/)).toBeVisible();
+  const history = page.locator('.profile__timeline > li');
+  await expect(history).toHaveText([/Отклик получен/, /Начато рассмотрение/, /Переведён на этап собеседования/, /Кандидату отказано/]);
+  await expect(history.last()).toContainText('Не подходят профессиональные навыки');
   expect(state.statusUpdates).toEqual([
     { status: 'interview', comment: '' },
     { status: 'rejected', reason_code: 'skills_mismatch', comment: '' },

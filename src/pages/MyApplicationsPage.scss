@@ -381,6 +381,8 @@
     color: var(--color-text-muted);
   }
 
+  &__event-comment { white-space: pre-line; }
+
   &__notice {
     display: grid;
     gap: 6px;

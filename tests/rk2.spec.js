@@ -21,6 +21,9 @@ async function mockAPI(page, role) {
     } else if (path.endsWith('/applications') && method === 'POST') {
       state.applications.push(request.postDataJSON());
       state.appliedVacancies.push({ vacancy_id: Number(path.split('/')[3]) });
+    } else if (/^\/api\/vacancies\/\d+\/applicants$/.test(path)) {
+      const vacancyId = Number(path.split('/')[3]);
+      data = state.applicants.filter((applicant) => applicant.vacancy_id === vacancyId);
     } else if (/\/api\/(vacancies|resumes)/.test(path)) {
       const id = Number(path.split('/')[3]);
       if (method === 'POST') {
@@ -393,6 +396,12 @@ for (const [role, resource, listPath, published] of [
     const draftStatus = panel.getByRole('checkbox', { name: 'Черновик' });
     const publishedStatus = panel.getByRole('checkbox', { name: published, exact: true });
     await filters.click();
+    if (role === 'seeker') {
+      await expect(panel.getByRole('group', { name: 'Использование в откликах' })).toHaveCount(0);
+      await expect(panel.getByRole('checkbox', { name: 'Нет откликов' })).toHaveCount(0);
+    } else {
+      await expect(panel.getByRole('checkbox', { name: 'Есть новые' })).toBeVisible();
+    }
     await publishedStatus.check();
     await apply.click();
     await expect(publishedLink).toBeVisible();

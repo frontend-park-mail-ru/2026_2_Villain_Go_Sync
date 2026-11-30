@@ -1,20 +1,13 @@
 import { getMyApplications, getVacancy, type SeekerApplication } from '../api';
+import { applicationDate, applicationHistory, rejectionReasonLabel } from '../components/application-status';
 import { workLabel } from '../components/work-options';
 import type { Page, PageProps } from '../router';
-import { applicationDate, seekerApplicationStatus } from './my-application-view';
+import { seekerApplicationStatus } from './my-application-view';
 import template from './MyApplicationPage.hbs';
 
-const rejectionReasons: Record<string, string> = {
-  insufficient_experience: 'Недостаточный опыт',
-  skills_mismatch: 'Не подходят профессиональные навыки',
-  salary_mismatch: 'Зарплатные ожидания',
-  work_format_mismatch: 'Формат работы',
-  location_mismatch: 'Местоположение',
-  candidate_declined: 'Отказ кандидата',
-  other: 'Другая причина',
-};
-
 const eventDescriptions: Record<string, string> = {
+  created: 'Работодатель получил ваше резюме.',
+  pending: 'Работодатель получил ваше резюме.',
   reviewing: 'Ваш отклик перешёл на этап «Рассмотрение».',
   interview: 'Работодатель перевёл ваш отклик на этап собеседования.',
   offer: 'Работодатель сделал предложение. Свяжитесь с ним для обсуждения условий.',
@@ -86,22 +79,22 @@ export default class MyApplicationPage implements Page {
   }
 
   /**
-   * Рисует дату отклика и последнее известное изменение статуса.
+   * Рисует текущий этап и историю отклика.
    * @param application Отклик соискателя.
    */
   #renderApplication(application: SeekerApplication): void {
     const status = seekerApplicationStatus(application.status);
-    const reason = application.reason_code ?? '';
-    const changed = applicationDate(application.status_changed_at, true);
+    const history = applicationHistory(application, application.created_at).map((event) => ({
+      ...event,
+      title: seekerApplicationStatus(event.code).event ?? event.title,
+      description: Object.hasOwn(eventDescriptions, event.code) ? eventDescriptions[event.code] : '',
+    }));
     this.#container.innerHTML = template({
-      application,
-      status,
-      statusDescription: Object.hasOwn(eventDescriptions, application.status) ? eventDescriptions[application.status] : '',
+      application, status, history,
+      partialHistory: !application.status_history?.length && history.length > 1,
       sent: applicationDate(application.created_at),
-      sentAt: applicationDate(application.created_at, true),
       updated: applicationDate(application.status_changed_at),
-      changed,
-      reason: application.status === 'rejected' && Object.hasOwn(rejectionReasons, reason) ? rejectionReasons[reason] : '',
+      reason: application.status === 'rejected' ? rejectionReasonLabel(application.reason_code) : '',
     });
   }
 }

@@ -1,6 +1,6 @@
 import { ApiError, getEmployerApplicants, getResume, getSeeker, profileImageURL, type Applicant, type Resume, type Seeker } from '../api';
 import { openApplicantPreview } from '../components/ApplicantPreview';
-import { applicationStatuses } from '../components/application-status';
+import { applicationHistory, applicationStatuses } from '../components/application-status';
 import { experienceRecords, experienceSummary, seekerContacts } from '../components/career-view';
 import { getProfileInitials, mountImage } from '../components/profile-images';
 import { isProfileForUser } from '../profile-required';
@@ -107,7 +107,7 @@ export default class ApplicantPage implements Page {
     }
   }
 
-  /** Рисует данные отклика и последнее изменение этапа, полученное из API. */
+  /** Рисует данные отклика и историю его этапов. */
   #renderApplicant(): void {
     const applicant = this.#applicant!;
     const seeker = this.#seeker;
@@ -116,12 +116,11 @@ export default class ApplicantPage implements Page {
     const initials = getProfileInitials(applicant.first_name, applicant.last_name);
     const date = displayDate(applicant.applied_at);
     const status = applicationStatuses[applicant.status];
-    const stageDate = displayDate(applicant.status_changed_at);
     const experience = resume?.experience_items?.length ? resume.experience_items : seeker?.experience_items;
     this.#container.innerHTML = template({
       applicant, name, date, status: status?.label ?? 'Неизвестный статус',
       meta: [resume?.target_position || seeker?.preferred_position, resume?.city || seeker?.city, experienceSummary(experience)].filter(Boolean).join(' · '),
-      historyEvent: stageDate && status?.event ? { date: stageDate, text: status.event } : null,
+      history: applicationHistory(applicant, applicant.applied_at),
       experience: experienceRecords(experience), experienceText: resume?.experience,
       skills: resume?.skills?.length ? resume.skills : seeker?.skills,
       contacts: seekerContacts(seeker), contactsUnavailable: this.#contactsUnavailable,
@@ -142,7 +141,6 @@ export default class ApplicantPage implements Page {
     if (!this.#applicant || (stage !== 'interview' && stage !== 'rejected')) { return; }
     openApplicantPreview(this.#container, this.#applicant, {
       date: '',
-      status: '',
       actionTitle: stage === 'interview' ? 'Перевести на собеседование' : 'Отказать кандидату',
     }, this.#abortController.signal, () => this.#renderApplicant(), stage);
   }

@@ -9,6 +9,5 @@ declare const process: {
   env: {
     API_URL: string;
     NODE_ENV: string;
-    RUNTIME_CONFIG_ENABLED: boolean;
   };
 };

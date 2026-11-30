@@ -24,10 +24,8 @@
     {{/if}}
     <section>
       <h3>История отклика</h3>
-      <p>{{#if date}}{{date}} · {{/if}}Отклик получен</p>
-      <p>Текущий этап · {{status}}</p>
+      {{> "./ApplicantHistory"}}
     </section>
-    {{#if status_comment}}<p class="detail__text">{{status_comment}}</p>{{/if}}
     <a href="/applicants/{{application_id}}">Подробная карточка кандидата</a>
     {{/if}}
     <form class="candidate-preview__form">
