@@ -145,8 +145,9 @@ for (const role of ['seeker', 'employer']) {
     await expect(headerAvatar).toHaveText(initials);
     await saveEditor(page);
     await expect(page).toHaveURL('/profile');
-    await expect(headerAvatar).toHaveText('НП');
-    await expect(profileAvatar).toHaveText('НП');
+    const updatedInitials = role === 'seeker' ? 'НП' : 'Н';
+    await expect(headerAvatar).toHaveText(updatedInitials);
+    await expect(profileAvatar).toHaveText(updatedInitials);
     expect(state.writes).toEqual(['profile', 'profile']);
   });
 }
