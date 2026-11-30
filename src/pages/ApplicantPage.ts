@@ -1,4 +1,4 @@
-import { ApiError, getEmployerApplicants, getResume, getSeeker, profileImageURL, type Applicant, type Resume, type Seeker } from '../api';
+import { ApiError, getEmployerApplicant, getResume, getSeeker, profileImageURL, type Applicant, type Resume, type Seeker } from '../api';
 import { openApplicantPreview } from '../components/ApplicantPreview';
 import { applicationHistory, applicationStatuses } from '../components/application-status';
 import { experienceRecords, experienceSummary, seekerContacts } from '../components/career-view';
@@ -82,9 +82,8 @@ export default class ApplicantPage implements Page {
     }
     this.#container.innerHTML = template({ isLoading: true });
     try {
-      const applicants = await getEmployerApplicants({ signal });
+      const applicant = await getEmployerApplicant(this.#id, signal);
       if (signal.aborted) { return; }
-      const applicant = applicants.find((item) => item.application_id === this.#id);
       if (!applicant) {
         this.#container.innerHTML = template({ notFound: true });
         return;

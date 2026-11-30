@@ -585,25 +585,52 @@ function readListPage<T>(data: unknown): ListPage<T> {
 }
 
 /**
- * Получает страницы по непрозрачному курсору до конца выдачи для локального поиска и фильтрации.
+ * Получает страницы списка по непрозрачному курсору.
  * @param path Путь списка, включая фильтры API.
  * @param signal Сигнал ухода со страницы.
- * @returns Записи в порядке API.
+ * @yields {T[]} Записи одной страницы в порядке API.
  */
-async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
-  const records: T[] = [];
+async function* listPages<T>(path: string, signal?: AbortSignal): AsyncGenerator<T[]> {
   const seen = new Set<string>();
   let url = path;
   for (;;) {
     const data = await request('GET', url, { signal });
-    if (data === null || Array.isArray(data)) { return records.concat(data ?? []); }
+    if (data === null || Array.isArray(data)) {
+      yield data ?? [];
+      return;
+    }
     const { items, nextCursor: next } = readListPage<T>(data);
-    records.push(...items);
-    if (next === null) { return records; }
+    yield items;
+    if (next === null) { return; }
     if (seen.has(next)) { throw new ApiError(500, data); }
     seen.add(next);
     url = path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ cursor: next, limit: '100' });
   }
+}
+
+/**
+ * @param path Путь списка, включая фильтры API.
+ * @param signal Сигнал ухода со страницы.
+ * @returns Все записи в порядке API.
+ */
+async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+  const records: T[] = [];
+  for await (const items of listPages<T>(path, signal)) { records.push(...items); }
+  return records;
+}
+
+/**
+ * @param path Путь списка.
+ * @param matches Условие выбора записи.
+ * @param signal Сигнал ухода со страницы.
+ * @returns Первая подходящая запись, если она есть.
+ */
+async function findListItem<T>(path: string, matches: (item: T) => boolean, signal?: AbortSignal): Promise<T | undefined> {
+  for await (const items of listPages<T>(path, signal)) {
+    const match = items.find(matches);
+    if (match !== undefined) { return match; }
+  }
+  return undefined;
 }
 
 /**
@@ -672,6 +699,15 @@ export async function getMyApplications(
   if (query) { params.set('query', query); }
   if (statusGroup && statusGroup !== 'all') { params.set('status_group', statusGroup); }
   return getList(params.size ? `/seeker/applications?${params}` : '/seeker/applications', signal);
+}
+
+/**
+ * @param id Идентификатор отклика соискателя.
+ * @param signal Сигнал отмены загрузки.
+ * @returns Отклик текущего соискателя, если он есть.
+ */
+export function getMyApplication(id: number, signal?: AbortSignal): Promise<SeekerApplication | undefined> {
+  return findListItem<SeekerApplication>('/seeker/applications', (item) => item.id === id, signal);
 }
 
 /**
@@ -940,6 +976,15 @@ export async function getEmployerApplicants(
   if (appliedFrom) { params.set('applied_from', appliedFrom); }
   if (appliedTo) { params.set('applied_to', appliedTo); }
   return getList(params.size ? `${path}?${params}` : path, signal);
+}
+
+/**
+ * @param id Идентификатор отклика работодателя.
+ * @param signal Сигнал отмены загрузки.
+ * @returns Отклик на вакансию текущего работодателя, если он есть.
+ */
+export function getEmployerApplicant(id: number, signal?: AbortSignal): Promise<Applicant | undefined> {
+  return findListItem<Applicant>('/employer/applications', (item) => item.application_id === id, signal);
 }
 
 /**

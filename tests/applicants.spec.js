@@ -1,5 +1,28 @@
 import { test, expect } from '@playwright/test';
 
+for (const role of ['seeker', 'employer']) {
+  test(`карточка отклика прекращает читать список после совпадения: ${role}`, async ({ page }) => {
+    let pages = 0;
+    await page.route('**/api/**', (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (pathname === '/api/me') {
+        return route.fulfill({ json: { data: { id: 4, role } } });
+      }
+      if (pathname === `/api/${role}/applications`) {
+        pages++;
+        const cursor = searchParams.get('cursor');
+        const id = cursor ? 2 : 1;
+        const items = [{ id, application_id: id, vacancy_title: 'Нужная вакансия', first_name: 'Иван', status: 'created' }];
+        return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? 'later' : 'next' } } } });
+      }
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto(role === 'seeker' ? '/my/applications/2' : '/applicants/2');
+    await expect(page.getByRole('heading', { name: role === 'seeker' ? 'Нужная вакансия' : 'Иван', exact: true })).toBeVisible();
+    expect(pages).toBe(2);
+  });
+}
+
 test('ссылка из вакансии без откликов не показывает кандидатов на другие вакансии', async ({ page }) => {
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
