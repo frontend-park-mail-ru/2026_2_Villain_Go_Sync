@@ -185,3 +185,28 @@ for (const role of ['seeker', 'employer']) {
     expect(state.writes).toEqual([{ path, method: 'DELETE' }, { path, method: 'DELETE' }]);
   });
 }
+
+test('ошибка загрузки сохранённого фото видна в редакторе', async ({ page }) => {
+  await setup(page, 'seeker');
+  await page.route('**/api/seekers/5/avatar', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/profile/edit');
+
+  await expect(page.locator('.profile-image img')).toBeHidden();
+  await expect(page.locator('#profile-image-message')).toContainText('Не удалось загрузить сохранённое изображение');
+  await page.locator('#profile-image').setInputFiles(file);
+  await expect(page.locator('.profile-image img')).toHaveJSProperty('naturalWidth', 2);
+});
+
+test('при отказе сервера из-за размера редактор объясняет причину и сохраняет превью', async ({ page }) => {
+  await setup(page, 'seeker');
+  await page.route('**/api/me/avatar', (route) => route.fulfill({ status: 413, body: 'Request Entity Too Large' }));
+  await page.goto('/profile/edit');
+  const image = page.locator('.profile-image img');
+  await page.locator('#profile-image').setInputFiles(file);
+  await expect(image).toHaveJSProperty('naturalWidth', 2);
+  await saveEditor(page);
+
+  await expect(page).toHaveURL('/profile/edit');
+  await expect(page.locator('#profile-image-message')).toContainText('Сервер отклонил размер изображения');
+  await expect(image).toHaveJSProperty('naturalWidth', 2);
+});

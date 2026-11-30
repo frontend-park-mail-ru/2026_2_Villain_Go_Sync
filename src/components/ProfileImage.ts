@@ -1,5 +1,5 @@
 import { getProfileImageError } from '@hirenoon/validation';
-import { profileImageURL, saveProfileImage, type UserRole } from '../api';
+import { ApiError, profileImageURL, saveProfileImage, type UserRole } from '../api';
 import template from './ProfileImage.hbs';
 import { notifyProfileAvatarChange, readProfileImagePreview } from './profile-images';
 
@@ -24,7 +24,7 @@ export interface ProfileImageEditor {
 export function mountProfileImage(container: HTMLElement, user: { id: number; role: UserRole }, path: string | null | undefined, signal: AbortSignal): ProfileImageEditor {
   let savedUrl = profileImageURL(path);
   const isCompany = user.role === 'employer';
-  container.innerHTML = template({ isCompany, label: isCompany ? 'Логотип компании' : 'Фотография', url: savedUrl });
+  container.innerHTML = template({ isCompany, label: isCompany ? 'Логотип компании' : 'Фотография' });
   const input = container.querySelector<HTMLInputElement>('input')!;
   const image = container.querySelector<HTMLImageElement>('img')!;
   const remove = container.querySelector<HTMLButtonElement>('[data-image-delete]')!;
@@ -55,7 +55,13 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
   signal.addEventListener('abort', () => {
     if (file !== undefined) { notifyProfileAvatarChange({ ...user, previewUrl: null }); }
   }, { once: true });
-  image.addEventListener('error', () => { image.hidden = true; }, { signal });
+  image.addEventListener('error', () => {
+    image.hidden = true;
+    if (file === undefined && savedUrl && image.getAttribute('src') === savedUrl) {
+      message.textContent = 'Не удалось загрузить сохранённое изображение. Можно выбрать новое';
+    }
+  }, { signal });
+  renderImage();
   input.addEventListener('change', () => {
     const selected = input.files?.[0];
     if (!selected) { return; }
@@ -108,11 +114,15 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       message.textContent = 'Сохранение изображения…';
       try {
         savedUrl = await saveProfileImage(user, selected, signal);
-      } catch {
+      } catch (error) {
         if (!signal.aborted) {
-          message.textContent = selected
-            ? 'Профиль сохранён, но изображение загрузить не удалось. Нажмите «Сохранить», чтобы повторить'
-            : 'Профиль сохранён, но изображение удалить не удалось. Нажмите «Сохранить», чтобы повторить';
+          if (selected && error instanceof ApiError && error.status === 413) {
+            message.textContent = 'Сервер отклонил размер изображения. Выберите файл меньшего размера';
+          } else {
+            message.textContent = selected
+              ? 'Профиль сохранён, но изображение загрузить не удалось. Нажмите «Сохранить», чтобы повторить'
+              : 'Профиль сохранён, но изображение удалить не удалось. Нажмите «Сохранить», чтобы повторить';
+          }
         }
         return false;
       }
