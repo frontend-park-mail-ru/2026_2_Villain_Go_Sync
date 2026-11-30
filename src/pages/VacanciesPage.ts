@@ -13,6 +13,15 @@ const PAGE_SIZE = 6;
 const POPULAR_CATEGORY_LIMIT = 6;
 
 /**
+ * @param vacancy Проверяемая вакансия.
+ * @param category Название выбранной категории в нижнем регистре.
+ * @returns Есть ли такая категория у вакансии.
+ */
+function matchesCategory(vacancy: Vacancy, category: string): boolean {
+  return vacancy.categories?.some((name) => name.toLowerCase() === category) ?? false;
+}
+
+/**
  * Главная страница — лента вакансий.
  */
 export default class VacanciesPage implements Page {
@@ -148,7 +157,10 @@ export default class VacanciesPage implements Page {
         this.#renderLegacyList(response, append);
         return;
       }
-      if (employerId && response.items.some((item) => item.employer_id !== employerId)) {
+      const category = this.#selectedCategory;
+      if (response.items.some((item) =>
+        (employerId && item.employer_id !== employerId) || (category && !matchesCategory(item, category)),
+      )) {
         const vacancies = await getVacancies({ signal, employerId });
         if (signal.aborted) { return; }
         this.#legacyVacancies = vacancies;
@@ -188,8 +200,8 @@ export default class VacanciesPage implements Page {
     const categories = await getVacancyCategories(signal).catch(() => []);
     if (signal.aborted) { return; }
 
-    const popular = categories.filter(({ vacancy_count }) => vacancy_count > 0)
-      .sort((a, b) => b.vacancy_count - a.vacancy_count || a.name.localeCompare(b.name, 'ru'))
+    const popular = categories.filter(({ vacancy_count }) => vacancy_count === undefined || vacancy_count > 0)
+      .sort((a, b) => (b.vacancy_count ?? 0) - (a.vacancy_count ?? 0) || a.name.localeCompare(b.name, 'ru'))
       .slice(0, POPULAR_CATEGORY_LIMIT);
 
     if (popular.length) {
@@ -221,9 +233,9 @@ export default class VacanciesPage implements Page {
     const query = this.#query.toLowerCase();
     const selectedCategory = this.#selectedCategory;
     const employerId = this.#companyFilter;
-    const found = this.#listFilters.apply(allVacancies.filter(({ title, description, company_name, categories, city }) =>
-      (selectedCategory === null || categories?.some((category) => category.toLowerCase() === selectedCategory)) &&
-      `${title} ${description} ${company_name || ''} ${categories?.join(' ') ?? ''} ${city ?? ''}`.toLowerCase().includes(query),
+    const found = this.#listFilters.apply(allVacancies.filter((vacancy) =>
+      (!selectedCategory || matchesCategory(vacancy, selectedCategory)) &&
+      `${vacancy.title} ${vacancy.description} ${vacancy.company_name || ''} ${vacancy.categories?.join(' ') ?? ''} ${vacancy.city ?? ''}`.toLowerCase().includes(query),
     ));
     const matching = employerId ? found.filter((vacancy) => vacancy.employer_id === employerId) : found;
     const start = append ? this.#vacancies.length : 0;

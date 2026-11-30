@@ -319,6 +319,22 @@ test('каталог добавляет вакансии по курсору и 
   expect(requests.at(-1)).toEqual({ work_format: 'remote', city: 'каз', limit: '6' });
 });
 
+test('категории работают с API без счётчиков и серверного фильтра', async ({ page }) => {
+  await mockAPI(page, 'seeker');
+  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
+    data: [{ id: 1, name: 'Финансы' }, { id: 2, name: 'ИТ' }],
+  } }));
+  await page.route('**/api/vacancies*', (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    const items = cursor ? [{ id: 2, title: 'Аналитик', categories: ['Финансы'] }]
+      : [{ id: 1, title: 'Разработчик', categories: ['ИТ'] }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? null : 'next' } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Финансы', exact: true }).click();
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Аналитик']);
+});
+
 test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
   await mockAPI(page, 'seeker');
   await page.setViewportSize({ width: 390, height: 844 });

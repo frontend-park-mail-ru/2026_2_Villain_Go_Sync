@@ -610,7 +610,7 @@ async function getList<T>(path: string, signal?: AbortSignal): Promise<T[]> {
  * @param signal Сигнал отмены загрузки.
  * @returns Справочник направлений вакансий.
  */
-export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: number; name: string; vacancy_count: number }[]> {
+export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: number; name: string; vacancy_count?: number }[]> {
   return getList('/vacancy-categories', signal);
 }
 
