@@ -240,6 +240,7 @@ export default class ResumeFormPage implements Page {
       'location-format': join([fields.city, format]),
       'employment-schedule': join([employment, schedule]),
       'experience-duration': experienceSummary(fields.experience_items),
+      description: fields.description.slice(0, 500),
     }, (fields.skills ?? []).map(({ name }) => name));
   }
 
