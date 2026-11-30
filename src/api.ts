@@ -1,6 +1,7 @@
 import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
 import { PUBLIC_API_CACHE } from './public-api-cache';
+import { parseConfigJSON } from './admin/config-json';
 import { setCurrentUser } from './session';
 
 const STATUS_MESSAGES: Record<number, string> = {
@@ -195,9 +196,10 @@ export class ApiError extends Error {
 /**
  * Читает тело ответа: JSON, если он разбирается, иначе текст.
  * @param response Ответ сервера.
+ * @param parseJson Парсер JSON для конкретного API.
  * @returns Тело ответа или `null`, если оно пустое.
  */
-async function readBody(response: Response): Promise<unknown> {
+async function readBody(response: Response, parseJson: (text: string) => unknown = JSON.parse): Promise<unknown> {
   const text = await response.text();
 
   if (!text) {
@@ -205,7 +207,7 @@ async function readBody(response: Response): Promise<unknown> {
   }
 
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch {
     return text.trim();
   }
@@ -264,6 +266,7 @@ function refreshSession(): Promise<boolean> {
  * @param options.baseURL Базовый URL сервиса. Сессия продлевается через продуктовый API.
  * @param options.cache Правила браузерного кеширования запроса.
  * @param options.credentials Отправлять ли cookie с запросом.
+ * @param options.parseJson Парсер JSON для источника данных.
  * @returns Содержимое поля `data` из ответа или `null`, если его нет.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
@@ -279,7 +282,8 @@ async function request(
     baseURL = API_URL,
     cache,
     credentials = 'include',
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials } = {},
+    parseJson,
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown } = {},
 ): Promise<unknown> {
   const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
@@ -308,7 +312,7 @@ async function request(
 
   try {
     response = await fetch(`${baseURL}${path}`, init);
-    data = await readBody(response);
+    data = await readBody(response, parseJson);
   } catch (error) {
     if (signal?.aborted) {
       throw error;
@@ -322,7 +326,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson });
     }
 
     // Продлить не получилось — сессия закончилась, страницы для вошедших больше недоступны.
@@ -334,7 +338,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson });
     }
     setCurrentUser(null);
   }
@@ -375,7 +379,8 @@ export function isFeatureDisabledError(error: unknown): boolean {
  * @returns Поле data ответа.
  */
 export function onlineConfRequest(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
-  return request(method, `/onlineconf/admin${path}`, { body, signal, normalizeText: false, baseURL: '/api' });
+  const parseJson = /^\/(?:keys(?:\?|$)|configs(?:\/|\?|$))/.test(path) ? parseConfigJSON : undefined;
+  return request(method, `/onlineconf/admin${path}`, { body, signal, normalizeText: false, baseURL: '/api', parseJson });
 }
 
 const PROFILE_IMAGE_REVISION_KEY = 'hirenoon:profile-image-revision';

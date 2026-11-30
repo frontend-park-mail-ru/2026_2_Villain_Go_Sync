@@ -1,5 +1,6 @@
 import { ApiError } from '../api';
-import type { JsonValue, OnlineConfKey } from './keys';
+import { parseConfigJSON } from './config-json';
+import type { OnlineConfKey } from './keys';
 import { FlagOverridesSaveError } from './onlineconf-api';
 
 interface EditorOptions {
@@ -88,13 +89,11 @@ function readKey(original?: OnlineConfKey): OnlineConfKey {
   }
 
   try {
-    const value = JSON.parse(valueField.value, (_key, item: unknown) => {
-      if (typeof item === 'number' && !Number.isFinite(item)) { throw new SyntaxError(); }
-      return item;
-    }) as JsonValue;
+    const value = parseConfigJSON(valueField.value);
     return { ...fields, kind: 'config', value };
-  } catch {
-    throw new Error('Введите корректное значение JSON с конечными числами.');
+  } catch (error) {
+    if (error instanceof RangeError) { throw error; }
+    throw new Error('Введите корректное значение JSON с конечными числами.', { cause: error });
   }
 }
 
