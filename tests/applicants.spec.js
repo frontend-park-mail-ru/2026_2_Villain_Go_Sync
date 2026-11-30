@@ -1,5 +1,21 @@
 import { test, expect } from '@playwright/test';
 
+test('ссылка из вакансии без откликов не показывает кандидатов на другие вакансии', async ({ page }) => {
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === '/api/me' ? { id: 4, role: 'employer' } : path === '/api/employer/applications' ? [{
+      application_id: 1, vacancy_id: 1, vacancy_title: 'Другая вакансия',
+      first_name: 'Иван', last_name: 'Петров', status: 'created',
+    }] : [];
+    return route.fulfill({ json: { data } });
+  });
+
+  await page.goto('/applicants?vacancy=2');
+  await expect(page.getByRole('combobox', { name: 'Вакансия' })).toHaveValue('2');
+  await expect(page.getByRole('heading', { name: 'По вашему запросу ничего не найдено' })).toBeVisible();
+  await expect(page.getByText('Иван Петров')).toHaveCount(0);
+});
+
 test('во время загрузки откликов заглушки соответствуют выбранному виду', async ({ page }) => {
   let release;
   const pending = new Promise((resolve) => { release = resolve; });

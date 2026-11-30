@@ -169,8 +169,12 @@ export default class ApplicantsPage implements Page {
 
     const select = this.#search.elements.namedItem('vacancy') as HTMLSelectElement;
     const vacancies = new Map(this.#applicants.map((item) => [item.vacancy_id, item.vacancy_title]));
-    for (const [id, title] of vacancies) { select.add(new Option(title, String(id))); }
     const initialVacancy = Number(new URLSearchParams(location.search).get('vacancy'));
+    if (Number.isSafeInteger(initialVacancy) && initialVacancy > 0 && !vacancies.has(initialVacancy)) {
+      vacancies.set(initialVacancy, 'Выбранная вакансия');
+    }
+    select.options.length = 1;
+    for (const [id, title] of vacancies) { select.add(new Option(title, String(id))); }
     if (vacancies.has(initialVacancy)) {
       select.value = String(initialVacancy);
       this.#applyFilters(true);
@@ -293,7 +297,9 @@ export default class ApplicantsPage implements Page {
       this.#content.innerHTML = resultsTemplate({ error: this.#searchError });
       return;
     }
-    const found = this.#searchResults ?? this.#applicants ?? [];
+    const found = (this.#searchResults ?? this.#applicants ?? []).filter(
+      (applicant) => !this.#vacancy || applicant.vacancy_id === this.#vacancy,
+    );
     const pageCount = Math.ceil(found.length / PAGE_SIZE);
 
     this.#page = Math.min(this.#page, Math.max(pageCount, 1));
