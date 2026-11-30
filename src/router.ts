@@ -38,7 +38,7 @@ export type Route = ({ page: PageConstructor } | { loadPage: () => Promise<{ def
    * Проверка доступа: возвращает путь, на который нужно уйти вместо показа страницы,
    * или `null`, если страницу можно показать.
    */
-  redirect?: () => string | null;
+  redirect?: () => string | null | Promise<string | null>;
 }
 
 /**
@@ -294,7 +294,9 @@ export default class Router {
     const version = ++this.#renderVersion;
     const path = normalizePath(window.location.pathname);
     const { route, params } = this.#match(path);
-    const redirectUrl = route.redirect?.();
+    const redirect = route.redirect?.();
+    const redirectUrl = redirect instanceof Promise ? await redirect : redirect;
+    if (version !== this.#renderVersion) { return; }
 
     if (redirectUrl) {
       window.history.replaceState(window.history.state, '', redirectUrl);
