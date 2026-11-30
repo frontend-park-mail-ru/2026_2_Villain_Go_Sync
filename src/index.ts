@@ -1,7 +1,7 @@
 import './styles/main.scss';
 
 import { restoreSession } from './api';
-import { authReturnPath } from './auth-flow';
+import { authReturnPath, ONLINECONF_PATH } from './auth-flow';
 import Header from './components/Header';
 import { APP_NAME } from './config';
 import ApplicantPage from './pages/ApplicantPage';
@@ -25,7 +25,13 @@ import { showToast } from './components/toast';
  * @returns Путь возврата или `null`, если пользователь — гость.
  */
 function redirectAuthorized(): string | null {
-  return isAuthorized() ? authReturnPath() ?? '/' : null;
+  if (!isAuthorized()) { return null; }
+  const next = authReturnPath();
+  if (next === ONLINECONF_PATH) {
+    window.location.replace(next);
+    return null;
+  }
+  return next ?? '/';
 }
 
 /**
