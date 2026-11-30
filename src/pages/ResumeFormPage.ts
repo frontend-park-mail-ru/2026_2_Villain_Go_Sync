@@ -7,7 +7,7 @@ import { workLabel } from '../components/work-options';
 import { RESUME_FIELD_LIMITS, getResumeFieldError } from '@hirenoon/validation';
 import { saveCreationDraft, restoreCreationDraft, clearCreationDraft, hasCreationDraft } from '../components/creation-draft';
 import { getRequiredProfile, showMissingProfile } from '../profile-required';
-import { ApiError, createResume, getResume, updateResume, type ResumeFields, type Seeker } from '../api';
+import { ApiError, createResume, getResume, updateResume, type ResumeFields } from '../api';
 import { setFieldError, setLoading, updateTextFields } from '../components/form';
 import { confirmAction } from '../components/Modal';
 import { hideToast, showToast } from '../components/toast';
@@ -138,9 +138,8 @@ export default class ResumeFormPage implements Page {
     if (sourceId === null || (this.#id === null && hasCreationDraft(this.#draftPath))) {
       this.#form = null;
       this.#container.innerHTML = template({ isLoading: true, heading: this.#heading });
-      let profile;
       try {
-        profile = await getRequiredProfile('seeker', this.#abortController.signal);
+        const profile = await getRequiredProfile('seeker', this.#abortController.signal);
         if (this.#abortController.signal.aborted) { return; }
         if (!profile) {
           this.#container.innerHTML = template({ profileRequired: true, profilePath: '/profile/edit?next=' + encodeURIComponent(this.#draftPath) });
@@ -153,7 +152,7 @@ export default class ResumeFormPage implements Page {
         return;
       }
       if (this.#abortController.signal.aborted) { return; }
-      this.#renderForm({ title: '', description: '', experience: '', education: '' }, 'first_name' in profile ? profile : undefined);
+      this.#renderForm({ title: '', description: '', experience: '', education: '' });
       return;
     }
 
@@ -198,9 +197,8 @@ export default class ResumeFormPage implements Page {
   /**
    * Рисует форму с заполненными полями.
    * @param resume Значения полей.
-   * @param profile Профиль, уже загруженный при открытии новой формы.
    */
-  #renderForm(resume: ResumeFields, profile?: Seeker): void {
+  #renderForm(resume: ResumeFields): void {
     this.#container.innerHTML = template({
       resume,
       heading: this.#heading,
@@ -213,7 +211,7 @@ export default class ResumeFormPage implements Page {
     if (this.#id === null) { restoreCreationDraft(this.#draftPath, this.#form!); }
     this.#initialValues = JSON.stringify(this.#readFields());
     updateTextFields(this.#form!, RESUME_FIELD_LIMITS, getResumeFieldError);
-    const closePicker = mountResumeProfileImport(this.#form!, writers, this.#abortController.signal, profile);
+    const closePicker = mountResumeProfileImport(this.#form!, writers, this.#abortController.signal);
     mountFormSteps(this.#form!, (field) => getResumeFieldError(field.name as keyof typeof RESUME_FIELD_LIMITS, field.value),
       this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined,
       closePicker, () => this.#updateReview());

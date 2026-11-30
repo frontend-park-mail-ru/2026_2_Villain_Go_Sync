@@ -37,17 +37,15 @@ function profileGroups(profile: Seeker, career: boolean): Group[] {
  * @param form Форма создания или редактирования резюме.
  * @param writers Добавление записей в существующие группы редактора.
  * @param signal Сигнал ухода со страницы.
- * @param initialProfile Профиль, уже загруженный при проверке доступа.
  * @returns Закрытие выбора при переходе между шагами формы.
  */
 export function mountResumeProfileImport(
-  form: HTMLFormElement, writers: ReturnType<typeof mountEditorDetails>, signal: AbortSignal, initialProfile?: Seeker,
+  form: HTMLFormElement, writers: ReturnType<typeof mountEditorDetails>, signal: AbortSignal,
 ): () => void {
   const picker = form.querySelector<HTMLElement>('[data-resume-picker]')!;
   const importActions = form.querySelector<HTMLElement>('[data-profile-actions]')!;
   const normalActions = form.querySelector<HTMLElement>('[data-resume-actions]')!;
   const apply = importActions.querySelector<HTMLButtonElement>('[data-profile-apply]')!;
-  let profile = initialProfile;
   let opener: HTMLButtonElement | null = null;
   let groups: Group[] = [];
   let version = 0;
@@ -76,12 +74,9 @@ export function mountResumeProfileImport(
     picker.innerHTML = template({ title, message: 'Загружаем профиль…' });
     picker.querySelector<HTMLElement>('h2')!.focus({ preventScroll: true });
     try {
-      if (!profile) {
-        const loaded = await getRequiredProfile('seeker', signal);
-        if (loaded && 'first_name' in loaded) { profile = loaded; }
-      }
+      const profile = await getRequiredProfile('seeker', signal);
       if (signal.aborted || current !== version) { return; }
-      groups = profile ? profileGroups(profile, career) : [];
+      groups = profile && 'first_name' in profile ? profileGroups(profile, career) : [];
       picker.innerHTML = template({ title, groups, message: 'В профиле нет записей для этого раздела.' });
     } catch {
       if (signal.aborted || current !== version) { return; }
