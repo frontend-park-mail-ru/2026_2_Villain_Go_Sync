@@ -95,23 +95,47 @@ export default class MyApplicationsPage implements Page {
       })
         .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id);
       this.#renderResults(results, filtered);
-      void this.#loadCompanyLogos(results, signal);
+      this.#observeCompanyLogos(signal);
     } catch {
       if (!signal.aborted) { this.#content.innerHTML = resultsTemplate({ error: true }); }
     }
   }
 
   /**
-   * Загружает логотипы из карточек вакансий и обновляет их без перерисовки списка.
-   * @param applications Текущая выдача.
+   * Загружает логотипы только у карточек, к которым прокрутил пользователь.
    * @param signal Сигнал отмены при смене фильтров или уходе со страницы.
    */
-  async #loadCompanyLogos(applications: SeekerApplication[], signal: AbortSignal): Promise<void> {
-    const vacancyIds = new Set(applications.map(({ vacancy_id }) => vacancy_id)
-      .filter((id) => Number.isSafeInteger(id) && id > 0 && !this.#companyLogos.has(id)));
-    await Promise.all([...vacancyIds].map(async (id) => {
+  #observeCompanyLogos(signal: AbortSignal): void {
+    const requested = new Set<number>();
+    const observer = new IntersectionObserver((entries) => {
+      if (signal.aborted) { return; }
+      const ids: number[] = [];
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) { continue; }
+        observer.unobserve(target);
+        const id = Number((target as HTMLElement).dataset.vacancyLogo);
+        if (requested.has(id)) { continue; }
+        requested.add(id);
+        ids.push(id);
+      }
+      if (ids.length) { void this.#loadCompanyLogos(ids, signal); }
+    }, { rootMargin: '120px' });
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    for (const frame of this.#content.querySelectorAll<HTMLElement>('[data-vacancy-logo]')) {
+      const id = Number(frame.dataset.vacancyLogo);
+      if (Number.isSafeInteger(id) && id > 0 && !this.#companyLogos.has(id)) { observer.observe(frame); }
+    }
+  }
+
+  /**
+   * Загружает адреса логотипов видимых карточек.
+   * @param vacancyIds Идентификаторы вакансий.
+   * @param signal Сигнал отмены при смене выдачи.
+   */
+  async #loadCompanyLogos(vacancyIds: number[], signal: AbortSignal): Promise<void> {
+    await Promise.all(vacancyIds.map(async (id) => {
       const vacancy = await getVacancy(id, { signal }).catch(() => null);
-      if (!signal.aborted && vacancy) { this.#companyLogos.set(id, vacancy.logo_url ?? ''); }
+      if (!signal.aborted) { this.#companyLogos.set(id, vacancy?.logo_url ?? ''); }
     }));
     if (signal.aborted || !this.#companyLogos.size) { return; }
 
