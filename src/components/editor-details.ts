@@ -31,6 +31,7 @@ function mountRecords(group: HTMLElement): void {
   const insert = (record: DetailRecord): void => {
     rows.insertAdjacentHTML('beforeend', rowTemplate({ fields: config.fields.map(([name, label, type]) => ({
       key: name, label, type: type || 'text', value: record[name], isCheckbox: type === 'checkbox', checked: record[name] === true,
+      isCompletionYear: name === 'completion_year',
     })) }));
     add.disabled = rows.childElementCount >= config.limit;
   };
@@ -112,6 +113,7 @@ export function readEditorDetails(form: HTMLFormElement): Record<string, unknown
  */
 export function detailError(field: Control): string {
   if (field.required && !hasVisibleText(field.value)) { return 'Заполните обязательное поле'; }
+  if (field.dataset.recordField === 'completion_year' && !field.validity.valid) { return 'Введите целый год от 1 до 9999'; }
   if (field.validity.badInput || field.validity.rangeUnderflow || field.validity.rangeOverflow || field.validity.stepMismatch) { return 'Проверьте числовое значение'; }
   if (field.validity.typeMismatch) { return field.type === 'email' ? 'Введите электронную почту' : 'Введите полный адрес ссылки'; }
   if (field.type === 'url' && field.value && !/^https?:\/\//i.test(field.value.trim())) { return 'Укажите ссылку с http:// или https://'; }
