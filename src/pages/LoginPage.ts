@@ -1,4 +1,5 @@
 import { ApiError, fetchCurrentUser, login } from '../api';
+import { authPath } from '../auth-flow';
 import { initPasswordToggles, setFieldError, setFieldInvalid, setLoading } from '../components/form';
 import { hideToast, showToast } from '../components/toast';
 import type { Page, PageProps } from '../router';
@@ -38,7 +39,7 @@ export default class LoginPage implements Page {
    * @param container Контейнер страницы.
    */
   render(container: HTMLElement): void {
-    container.innerHTML = template();
+    container.innerHTML = template({ registerPath: authPath('/register') });
 
     const form = container.querySelector<HTMLFormElement>('.auth__form')!;
 

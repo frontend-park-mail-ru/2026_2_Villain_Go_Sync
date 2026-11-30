@@ -1,4 +1,5 @@
 import { ApiError, fetchCurrentUser, register, type UserRole } from '../api';
+import { authPath } from '../auth-flow';
 import { initPasswordToggles, setFieldError, setFieldInvalid, setLoading } from '../components/form';
 import { hideToast, showToast } from '../components/toast';
 import type { Page, PageProps } from '../router';
@@ -40,7 +41,7 @@ export default class RegisterPage implements Page {
    * @param container Контейнер страницы.
    */
   render(container: HTMLElement): void {
-    container.innerHTML = template();
+    container.innerHTML = template({ loginPath: authPath('/login') });
 
     const form = container.querySelector<HTMLFormElement>('.auth__form')!;
 
@@ -102,7 +103,7 @@ export default class RegisterPage implements Page {
       if (this.#awaitingSession && error instanceof ApiError && error.status === 401) {
         if (!this.#isDestroyed) {
           showToast('Аккаунт создан. Войдите с указанной почтой и паролем.', 'error');
-          void this.#router.navigate(form.parentElement!.querySelector<HTMLAnchorElement>('.auth__footer a')!.href);
+          void this.#router.navigate(authPath('/login'));
         }
         return;
       }

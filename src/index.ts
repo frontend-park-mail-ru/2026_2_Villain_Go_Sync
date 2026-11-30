@@ -1,6 +1,7 @@
 import './styles/main.scss';
 
 import { restoreSession } from './api';
+import { authReturnPath } from './auth-flow';
 import Header from './components/Header';
 import { APP_NAME } from './config';
 import ApplicantPage from './pages/ApplicantPage';
@@ -21,17 +22,10 @@ import { showToast } from './components/toast';
 
 /**
  * Не пускает вошедшего пользователя на страницы входа и регистрации.
- * @returns Путь главной страницы или `null`, если пользователь — гость.
+ * @returns Путь возврата или `null`, если пользователь — гость.
  */
 function redirectAuthorized(): string | null {
-  return isAuthorized() ? '/' : null;
-}
-
-/** @returns Вакансия, из которой открыт вход, или обычный маршрут после входа. */
-function redirectLogin(): string | null {
-  if (!isAuthorized()) { return null; }
-  const next = new URLSearchParams(location.search).get('next');
-  return next && /^\/vacancies\/[1-9]\d*$/.test(next) ? next : '/';
+  return isAuthorized() ? authReturnPath() ?? '/' : null;
 }
 
 /**
@@ -115,7 +109,7 @@ async function startApplication(): Promise<void> {
     .register('/employers/:id', { title: 'Профиль компании', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.CompanyProfilePage })) })
     .register('/seekers/:id', { title: 'Профиль соискателя', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.SeekerProfilePage })), redirect: afterSession(redirectNonEmployer) })
     .register('/profile/edit', { title: 'Редактирование профиля', loadPage: () => import('./pages/ProfileFormPage'), redirect: afterSession(redirectGuest) })
-    .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: afterSession(redirectLogin) })
+    .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: afterSession(redirectAuthorized) })
     .register('/register', { title: 'Регистрация', page: RegisterPage, layout: 'auth', redirect: afterSession(redirectAuthorized) })
     .setNotFound({ title: 'Страница не найдена', page: NotFoundPage })
     .start();
