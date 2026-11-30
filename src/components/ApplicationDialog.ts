@@ -31,7 +31,9 @@ export function openApplicationDialog(vacancyId: number, resumes: Resume[], sign
   return new Promise((resolve) => {
     const wrapper = document.createElement('div');
 
-    wrapper.innerHTML = template({ resumes, single: resumes.length === 1 ? resumes[0] : null });
+    wrapper.innerHTML = template({
+      resumes, single: resumes.length === 1 ? resumes[0] : null, createPath: `/resumes/new?vacancy=${vacancyId}`,
+    });
 
     const dialog = wrapper.querySelector('dialog')!;
     const form = dialog.querySelector<HTMLFormElement>('.application');

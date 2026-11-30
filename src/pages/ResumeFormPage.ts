@@ -33,8 +33,11 @@ interface ResumeFormElements extends HTMLFormControlsCollection {
  */
 export default class ResumeFormPage implements Page {
   #router: Router;
-  #copy = new URLSearchParams(location.search).get('copy');
-  #draftPath = this.#copy === null ? '/resumes/new' : '/resumes/new?copy=' + encodeURIComponent(this.#copy);
+  #search = new URLSearchParams(location.search);
+  #copy = this.#search.get('copy');
+  #vacancy = this.#copy === null && /^[1-9]\d*$/.test(this.#search.get('vacancy') ?? '') ? this.#search.get('vacancy') : null;
+  #draftPath = this.#copy !== null ? '/resumes/new?copy=' + encodeURIComponent(this.#copy)
+    : this.#vacancy ? `/resumes/new?vacancy=${this.#vacancy}` : '/resumes/new';
   /** Идентификатор редактируемого резюме; `null` при создании. */
   #id: number | null;
   #abortController = new AbortController();
@@ -240,6 +243,7 @@ export default class ResumeFormPage implements Page {
    * @returns Путь страницы.
    */
   #backPath(id: number | null): string {
+    if (this.#id === null && this.#vacancy) { return `/vacancies/${this.#vacancy}`; }
     return id === null ? '/resumes' : `/resumes/${id}`;
   }
 
@@ -274,7 +278,7 @@ export default class ResumeFormPage implements Page {
       showToast('Не удалось сохранить черновик. Скопируйте текст перед переходом к профилю', 'error');
       return;
     }
-    this.#router.navigate('/profile/edit?next=' + (this.#copy === null ? '/resumes/new' : encodeURIComponent(this.#draftPath)), { force: true });
+    this.#router.navigate('/profile/edit?next=' + encodeURIComponent(this.#draftPath), { force: true });
   }
 
   /**
@@ -326,6 +330,7 @@ export default class ResumeFormPage implements Page {
 
     if (!this.#isDestroyed) {
       if (this.#id === null) { clearCreationDraft(this.#draftPath); }
+      if (this.#id === null && this.#vacancy) { showToast('Резюме создано. Теперь можно откликнуться на вакансию'); }
       this.#router.navigate(this.#backPath(id), { force: true });
     }
   }

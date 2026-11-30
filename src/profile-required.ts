@@ -78,5 +78,5 @@ export async function getRequiredProfile(role: UserRole, signal: AbortSignal): P
  */
 export function profileReturnPath(search: string): string {
   const next = new URLSearchParams(search).get('next');
-  return next === '/resumes/new' || next === '/vacancies/new' || (next !== null && /^\/resumes\/new\?copy=[1-9]\d*$/.test(next)) ? next : '/profile';
+  return next === '/resumes/new' || next === '/vacancies/new' || (next !== null && /^\/resumes\/new\?(copy|vacancy)=[1-9]\d*$/.test(next)) ? next : '/profile';
 }
