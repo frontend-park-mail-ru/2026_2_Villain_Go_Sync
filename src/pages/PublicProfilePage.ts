@@ -54,7 +54,7 @@ class PublicProfilePage implements Page {
 
     this.#container.innerHTML = template({ ...page, isLoading: true });
     try {
-      const profile = await (isCompany ? getEmployer(this.id, { signal }) : getSeeker(this.id, { signal }));
+      const profile = await (isCompany ? getEmployer(this.id, { signal, anonymous: true }) : getSeeker(this.id, { signal }));
       if (signal.aborted) { return; }
       if (!isProfileComplete(profile, this.id, this.role)) {
         this.#container.innerHTML = template({ ...page, notFound: true });

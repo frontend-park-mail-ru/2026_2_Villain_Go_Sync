@@ -24,8 +24,11 @@ registerRoute(new NavigationRoute(async (options) => {
 }, { denylist: [/^\/api(?:\/|\?|$)/, /^\/admin\/onlineconf(?:\/|\?|$)/] }));
 addRoute();
 
-// Кэшируются просмотренные вакансии, справочник и каталог. Личные данные и сессия всегда идут в сеть.
+// Для карточек компаний сохраняем только публичный ответ, запрошенный без cookie.
 registerRoute(
-  ({ url, request }) => request.method === 'GET' && /^\/api\/(?:vacancies(?:\/[1-9]\d*)?|vacancy-categories)$/.test(url.pathname),
+  ({ url, request }) => request.method === 'GET' && (
+    /^\/api\/(?:vacancies(?:\/[1-9]\d*)?|vacancy-categories)$/.test(url.pathname)
+    || (request.credentials === 'omit' && /^\/api\/employers\/[1-9]\d*$/.test(url.pathname))
+  ),
   new NetworkFirst({ cacheName: PUBLIC_API_CACHE, networkTimeoutSeconds: 3 }),
 );

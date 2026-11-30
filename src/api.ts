@@ -263,6 +263,7 @@ function refreshSession(): Promise<boolean> {
  * @param options.normalizeText Нужно ли декодировать HTML-сущности в текстовых полях.
  * @param options.baseURL Базовый URL сервиса. Сессия продлевается через продуктовый API.
  * @param options.cache Правила браузерного кеширования запроса.
+ * @param options.credentials Отправлять ли cookie с запросом.
  * @returns Содержимое поля `data` из ответа или `null`, если его нет.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
@@ -277,9 +278,10 @@ async function request(
     normalizeText = true,
     baseURL = API_URL,
     cache,
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache } = {},
+    credentials = 'include',
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials } = {},
 ): Promise<unknown> {
-  const init: RequestInit = { method, credentials: 'include', signal, cache };
+  const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !CSRF_EXEMPT_PATHS.includes(path)) {
@@ -320,7 +322,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials });
     }
 
     // Продлить не получилось — сессия закончилась, страницы для вошедших больше недоступны.
@@ -332,7 +334,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials });
     }
     setCurrentUser(null);
   }
@@ -816,11 +818,14 @@ export async function deleteVacancy(id: number): Promise<void> {
  * @param id Идентификатор работодателя.
  * @param options Настройки запроса.
  * @param options.signal Сигнал для отмены запроса.
+ * @param options.anonymous Получить публичную версию карточки без cookie.
  * @returns Профиль компании.
  * @throws {ApiError} 404 — профиль не заполнен; сервер недоступен или ответил ошибкой.
  */
-export async function getEmployer(id: number, { signal }: { signal?: AbortSignal } = {}): Promise<Employer> {
-  return (await request('GET', `/employers/${id}`, { signal, cache: 'no-cache' })) as Employer;
+export async function getEmployer(id: number, { signal, anonymous = false }: { signal?: AbortSignal; anonymous?: boolean } = {}): Promise<Employer> {
+  return (await request('GET', `/employers/${id}`, anonymous
+    ? { signal, cache: 'no-cache', credentials: 'omit', canRefresh: false, canRetryCsrf: false }
+    : { signal, cache: 'no-cache' })) as Employer;
 }
 
 /**
