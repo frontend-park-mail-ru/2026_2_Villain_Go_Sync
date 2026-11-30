@@ -1,5 +1,6 @@
 import { ApiError } from '../api';
-import type { JsonValue, OnlineConfKey } from './keys';
+import { parseConfigJSON } from './config-json';
+import type { OnlineConfKey } from './keys';
 import { FlagOverridesSaveError } from './onlineconf-api';
 
 interface EditorOptions {
@@ -16,6 +17,7 @@ const fields = document.querySelector<HTMLFieldSetElement>('#editor-fields')!;
 const configFields = document.querySelector<HTMLFieldSetElement>('#editor-config')!;
 const flagFields = document.querySelector<HTMLFieldSetElement>('#editor-flag')!;
 const overrideFields = document.querySelector<HTMLFieldSetElement>('#editor-overrides')!;
+const overrideStatus = document.querySelector<HTMLElement>('#editor-override-status')!;
 const nameField = document.querySelector<HTMLInputElement>('#editor-name')!;
 const scopeField = document.querySelector<HTMLInputElement>('#editor-scope')!;
 const kindField = document.querySelector<HTMLSelectElement>('#editor-kind')!;
@@ -70,31 +72,28 @@ function readKey(original?: OnlineConfKey): OnlineConfKey {
 
   const fields = { name, scope, description: descriptionField.value.trim() };
   if (kindField.value === 'flag') {
+    const draft = { ...fields, kind: 'flag' as const, enabled: enabledField.checked, rollout: rolloutField.valueAsNumber };
+    if (overrideFields.disabled) { return draft; }
     const flag = original?.kind === 'flag' ? original : undefined;
-    const included = overrideFields.disabled ? flag?.included_users ?? [] : readUsers(includedField.value, flag?.included_users);
-    const excluded = overrideFields.disabled ? flag?.excluded_users ?? [] : readUsers(excludedField.value, flag?.excluded_users);
+    const included = readUsers(includedField.value, flag?.included_users);
+    const excluded = readUsers(excludedField.value, flag?.excluded_users);
     const includedIds = new Set(included.map(String));
     if (excluded.some((id) => includedIds.has(String(id)))) {
       throw new Error('Уберите совпадающие ID из списков включения и исключения.');
     }
     return {
-      ...fields,
-      kind: 'flag',
-      enabled: enabledField.checked,
-      rollout: rolloutField.valueAsNumber,
+      ...draft,
       included_users: included,
       excluded_users: excluded,
     };
   }
 
   try {
-    const value = JSON.parse(valueField.value, (_key, item: unknown) => {
-      if (typeof item === 'number' && !Number.isFinite(item)) { throw new SyntaxError(); }
-      return item;
-    }) as JsonValue;
+    const value = parseConfigJSON(valueField.value);
     return { ...fields, kind: 'config', value };
-  } catch {
-    throw new Error('Введите корректное значение JSON с конечными числами.');
+  } catch (error) {
+    if (error instanceof RangeError) { throw error; }
+    throw new Error('Введите корректное значение JSON с конечными числами.', { cause: error });
   }
 }
 
@@ -115,9 +114,12 @@ export function bindKeyEditor(
 
   /** Показывает исключения, если их можно прочитать и сохранить. */
   function updateOverrideFields(): void {
-    const allowed = kindField.value === 'flag'
-      && (original?.kind === 'flag' || canSetOverridesInScope(scopeField.value.trim()));
+    const editingFlag = original?.kind === 'flag' ? original : undefined;
+    const allowed = kindField.value === 'flag' && (editingFlag
+      ? editingFlag.included_users !== undefined && editingFlag.excluded_users !== undefined
+      : canSetOverridesInScope(scopeField.value.trim()));
     overrideFields.hidden = overrideFields.disabled = !allowed;
+    overrideStatus.hidden = !editingFlag || allowed;
   }
 
   /** Показывает области с правом создания для выбранного типа ресурса. */

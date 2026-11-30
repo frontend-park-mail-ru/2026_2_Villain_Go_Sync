@@ -39,6 +39,7 @@ const editButton = document.querySelector<HTMLButtonElement>('#edit-key')!;
 const deleteButton = document.querySelector<HTMLButtonElement>('#delete-key')!;
 const deleteError = document.querySelector<HTMLElement>('#delete-key-error')!;
 const overrideStatus = document.querySelector<HTMLElement>('#override-status')!;
+const overrideRetry = document.querySelector<HTMLButtonElement>('#override-retry')!;
 const overridePanel = document.querySelector<HTMLElement>('#dialog-overrides')!;
 
 let keys: OnlineConfKey[] = [];
@@ -141,7 +142,7 @@ function renderOverrides(flag: OnlineConfFlag): void {
 async function loadOverrides(flag: OnlineConfFlag, version: number): Promise<void> {
   overrideStatus.textContent = 'Загружаем персональные настройки…';
   overrideStatus.hidden = false;
-  editButton.disabled = true;
+  overrideRetry.hidden = true;
   try {
     const updated = await getOnlineConfOverrides(flag);
     if (!dialog.open || version !== detailRequest) { return; }
@@ -149,10 +150,10 @@ async function loadOverrides(flag: OnlineConfFlag, version: number): Promise<voi
       ? { ...selectedKey, included_users: updated.included_users, excluded_users: updated.excluded_users } : updated;
     renderOverrides(updated);
     overrideStatus.hidden = true;
-    editButton.disabled = keyIsDeleting(updated);
   } catch {
     if (!dialog.open || version !== detailRequest) { return; }
-    overrideStatus.textContent = 'Персональные настройки не загрузились. Откройте карточку повторно.';
+    overrideStatus.textContent = 'Не удалось загрузить персональные настройки.';
+    overrideRetry.hidden = false;
   }
 }
 
@@ -162,7 +163,7 @@ async function loadOverrides(flag: OnlineConfFlag, version: number): Promise<voi
  */
 function openKey(key: OnlineConfKey): void {
   const version = ++detailRequest;
-  selectedKey = key;
+  selectedKey = key.kind === 'flag' ? { ...key, included_users: undefined, excluded_users: undefined } : key;
   dialog.querySelector('#dialog-title')!.textContent = `${key.scope}.${key.name}`;
   const description = dialog.querySelector<HTMLElement>('#dialog-description')!;
   description.textContent = key.description ?? '';
@@ -176,6 +177,7 @@ function openKey(key: OnlineConfKey): void {
     : JSON.stringify(key.value, null, 2);
   overridePanel.hidden = true;
   overrideStatus.hidden = true;
+  overrideRetry.hidden = true;
   deleteError.hidden = true;
   deleteButton.hidden = key.id === undefined || !allows('delete', key);
   deleteButton.disabled = deletingKeyId !== undefined;
@@ -234,7 +236,7 @@ async function removeKey(): Promise<void> {
     deletingKeyId = undefined;
     deleteButton.disabled = false;
     if (selectedKey?.id === key.id) {
-      editButton.disabled = selectedKey.kind === 'flag' && selectedKey.included_users === undefined;
+      editButton.disabled = false;
     }
   }
   if (detailRequest === version) { dialog.close(); }
@@ -303,7 +305,7 @@ async function persistKey(key: OnlineConfKey, original?: OnlineConfKey, pending?
   let saved = await saveOnlineConfKey(loadedCatalog, key, original);
   if (!sameKey(key, saved) || key.kind !== saved.kind) { throw new TypeError('API вернул другой ключ OnlineConf'); }
 
-  if (saved.kind === 'flag' && key.kind === 'flag') {
+  if (saved.kind === 'flag' && key.kind === 'flag' && key.included_users !== undefined && key.excluded_users !== undefined) {
     try {
       saved = await saveOnlineConfOverrides(saved, key, original?.kind === 'flag' ? original : undefined, pending);
     } catch (error) {
@@ -390,6 +392,9 @@ rows.addEventListener('click', (event) => {
 
 createButton.addEventListener('click', () => editKey());
 deleteButton.addEventListener('click', () => { void removeKey(); });
+overrideRetry.addEventListener('click', () => {
+  if (selectedKey?.kind === 'flag') { void loadOverrides(selectedKey, detailRequest); }
+});
 editButton.addEventListener('click', () => {
   if (!selectedKey || !allows('update', selectedKey)) { return; }
   dialog.close();

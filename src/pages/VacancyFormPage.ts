@@ -1,6 +1,9 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import { mountFormSteps } from '../components/form-steps';
+import { updateEditorSummary } from '../components/editor-summary';
+import { workLabel } from '../components/work-options';
+import { formatSalary } from '@hirenoon/format';
 import {
   getVacancyTitleError,
   getVacancyDescriptionError,
@@ -9,7 +12,7 @@ import {
 } from '@hirenoon/validation';
 import { saveCreationDraft, restoreCreationDraft, clearCreationDraft } from '../components/creation-draft';
 import { getRequiredProfile, showMissingProfile } from '../profile-required';
-import { getVacancyCategories, ApiError, createVacancy, getVacancy, isFeatureDisabledError, updateVacancy, type Currency, type VacancyFields } from '../api';
+import { getVacancyCategories, ApiError, createVacancy, getVacancy, isFeatureDisabledError, updateVacancy, type Currency, type Vacancy, type VacancyFields } from '../api';
 import { setFieldError, setLoading, updateTextFields } from '../components/form';
 import { confirmAction } from '../components/Modal';
 import { hideToast, showToast } from '../components/toast';
@@ -31,6 +34,7 @@ const CURRENCIES: { code: Currency; label: string }[] = [
 
 // Сумма с пробелами между разрядами.
 const salaryFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const deadlineFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Поля формы вакансии.
@@ -257,7 +261,7 @@ export default class VacancyFormPage implements Page {
    * Рисует форму с заполненными полями.
    * @param vacancy Значения полей.
    */
-  #renderForm(vacancy: VacancyFields): void {
+  #renderForm(vacancy: VacancyFields & Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
     const formatOptional = (salary: number | null): string => (salary === null ? '' : salaryFormat.format(salary));
 
     this.#container.innerHTML = template({
@@ -273,7 +277,11 @@ export default class VacancyFormPage implements Page {
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
     mountEditorDetails(this.#form!, vacancy);
     if (this.#id === null) { restoreCreationDraft('/vacancies/new', this.#form!); }
-    void this.#loadCategories(vacancy);
+    const form = this.#form!;
+    const updateReview = (): void => {
+      if (this.#form === form && !this.#abortController.signal.aborted) { this.#updateReview(form, vacancy); }
+    };
+    void this.#loadCategories(vacancy, updateReview).then(updateReview);
     this.#initialValues = this.#snapshot();
     this.#updateTextFields();
     mountCardImages(this.#form!);
@@ -282,7 +290,46 @@ export default class VacancyFormPage implements Page {
       (final) => {
         this.#isPublishStep = final;
         this.#updatePublishing();
-      });
+      }, updateReview);
+  }
+
+  /**
+   * Обновляет сводку и то, как вакансия будет выглядеть для соискателя.
+   * @param form Открытая форма вакансии.
+   * @param vacancy Исходные направления и срок приёма откликов.
+   */
+  #updateReview(form: HTMLFormElement, vacancy: Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
+    const { salaryFrom, salaryTo, currency, description } = form.elements as VacancyFormElements;
+    const from = parseSalary(salaryFrom.value);
+    const to = parseSalary(salaryTo.value);
+    const details = readEditorDetails(form) as Partial<VacancyFields>;
+    const categoryNames = new Map([...form.querySelectorAll<HTMLInputElement>('[data-category-options] input')]
+      .map(({ value, dataset }) => [Number(value), dataset.categoryName!]));
+    const categories = details.category_ids
+      ? details.category_ids.map((id) => categoryNames.get(id) ?? `Направление №${id} (название недоступно)`)
+      : vacancy.categories ?? [];
+    const format = workLabel('work_format', details.work_format);
+    const employment = workLabel('employment_type', details.employment_type);
+    const schedule = workLabel('work_schedule', details.work_schedule);
+    const experience = workLabel('experience_level', details.experience_level);
+    const deadlineDate = vacancy.apply_until ? Date.parse(vacancy.apply_until) : NaN;
+    const deadline = Number.isFinite(deadlineDate) ? `Приём откликов до ${deadlineFormat.format(deadlineDate)}` : 'Срок приёма не указан';
+    updateEditorSummary(form, {
+      company: this.#company ?? '',
+      logo: this.#logo ? 'Логотип указан' : 'Логотип не загружен',
+      categories: categories.join(', '),
+      'company-direction': [this.#company, categories.join(', ')].filter(Boolean).join(' · '),
+      salary: formatSalary(typeof from === 'number' ? from : null, typeof to === 'number' ? to : null, currency.value),
+      format,
+      employment,
+      schedule,
+      experience,
+      'experience-line': experience ? `Опыт: ${experience}` : '',
+      deadline,
+      'location-format': [details.city, format].filter(Boolean).join(' · '),
+      'employment-schedule': [employment, schedule].filter(Boolean).join(' · '),
+      description: description.value.trim().slice(0, 500),
+    }, categories);
   }
 
   /** Меняет доступность публикации на последнем шаге, сохраняя введённые поля. */
@@ -326,8 +373,9 @@ export default class VacancyFormPage implements Page {
   /**
    * Загружает названия и ID тегов, сохраняя выбор при редактировании или восстановлении черновика.
    * @param vacancy Исходная вакансия.
+   * @param onChange Обновляет предпросмотр после изменения отправляемых направлений.
    */
-  async #loadCategories(vacancy: VacancyFields): Promise<void> {
+  async #loadCategories(vacancy: VacancyFields, onChange: () => void): Promise<void> {
     const form = this.#form!;
     const picker = form.querySelector<HTMLDetailsElement>('[data-category-picker]')!;
     const trigger = picker.querySelector('summary')!;
@@ -354,6 +402,7 @@ export default class VacancyFormPage implements Page {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.value = String(id);
+        checkbox.dataset.categoryName = name;
         checkbox.checked = selectedIds.has(id);
         option.append(checkbox, name);
         options.append(option);
@@ -374,8 +423,10 @@ export default class VacancyFormPage implements Page {
       window.addEventListener('scroll', positionOptions, { passive: true, signal });
       options.addEventListener('mousedown', (event) => {
         const target = event.target as Element;
-        if (event.button === 0 && target.closest('label') && !(target instanceof HTMLInputElement)) {
+        if (event.button === 0 && target.closest('label')) {
+          // WebKit иначе переносит фокус за список до того, как флажок получит click.
           event.preventDefault();
+          if (target instanceof HTMLInputElement) { target.focus({ preventScroll: true }); }
         }
       });
       options.addEventListener('change', () => {
@@ -384,6 +435,7 @@ export default class VacancyFormPage implements Page {
         hidden.disabled = this.#id !== null && ids.length === originalIds.size && ids.every((id) => originalIds.has(id));
         this.#updateCategoryLimit();
         positionOptions();
+        onChange();
       });
       const closeOnOutside = (event: Event): void => {
         if (picker.open && !picker.contains(event.target as Node)) { picker.open = false; }

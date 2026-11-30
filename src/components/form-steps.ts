@@ -13,12 +13,14 @@ type TextControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
  * @param draftOptions.path Страница формы.
  * @param draftOptions.onSaved Обновление состояния формы после сохранения.
  * @param onStepChange Обновляет доступность основной кнопки при смене этапа.
+ * @param onPreview Дополняет предпросмотр значениями из нескольких полей.
  */
 export function mountFormSteps(
   form: HTMLFormElement,
   validate: (control: TextControl) => string,
   draftOptions?: { path: string; onSaved: () => void },
   onStepChange?: (final: boolean) => void,
+  onPreview?: () => void,
 ): void {
   const panels = [...form.querySelectorAll<HTMLElement>('[data-panel]')];
   const steps = [...form.querySelectorAll<HTMLButtonElement>('[data-step]')];
@@ -37,6 +39,7 @@ export function mountFormSteps(
       // Полный текст остаётся в поле. Карточке предпросмотра достаточно нескольких строк.
       item.textContent = item.closest('.editor__preview') ? value.slice(0, 500) : value;
     }
+    onPreview?.();
   };
   const display = (index: number): void => {
     current = index;

@@ -1,6 +1,7 @@
 import './styles/main.scss';
 
 import { restoreSession } from './api';
+import { authReturnPath, ONLINECONF_PATH } from './auth-flow';
 import Header from './components/Header';
 import { APP_NAME } from './config';
 import ApplicantPage from './pages/ApplicantPage';
@@ -21,10 +22,16 @@ import { showToast } from './components/toast';
 
 /**
  * Не пускает вошедшего пользователя на страницы входа и регистрации.
- * @returns Путь главной страницы или `null`, если пользователь — гость.
+ * @returns Путь возврата или `null`, если пользователь — гость.
  */
 function redirectAuthorized(): string | null {
-  return isAuthorized() ? '/' : null;
+  if (!isAuthorized()) { return null; }
+  const next = authReturnPath();
+  if (next === ONLINECONF_PATH) {
+    window.location.replace(next);
+    return null;
+  }
+  return next ?? '/';
 }
 
 /**
@@ -49,26 +56,41 @@ function redirectNonSeeker(): string | null {
   return getCurrentUser()?.role === 'seeker' ? null : '/';
 }
 
+let sessionRestoring: Promise<void> | null = null;
+
+/**
+ * @param redirect Проверка доступа для маршрута.
+ * @returns Проверку доступа, которая ждёт сессию, если каталог уже открылся.
+ */
+function afterSession(redirect: () => string | null): () => string | null | Promise<string | null> {
+  return () => sessionRestoring ? sessionRestoring.then(redirect) : redirect();
+}
+
 if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
   navigator.serviceWorker.register('/sw.js');
 }
 
 /**
- * Проверяет сессию до запуска маршрутов. Сбой сети не считается подтверждённым выходом.
+ * Запускает публичные маршруты сразу, а защищённые — после проверки сессии.
  */
 async function startApplication(): Promise<void> {
-  // Шапка и перенаправления зависят от сессии, поэтому сначала узнаём у бэкенда, вошёл ли пользователь.
-  try {
-    await restoreSession();
-  } catch {
-    const isPublic = window.location.pathname === '/' || /^\/(vacancies|resumes|employers)\/[1-9]\d*\/?$/.test(window.location.pathname);
-    if (!isPublic) {
-      const container = document.getElementById('page')!;
-      container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button button_secondary" type="button" data-session-retry>Повторить</button></section>';
-      container.querySelector('button')!.addEventListener('click', () => { void startApplication(); }, { once: true });
-      return;
+  const isPublic = window.location.pathname === '/' || /^\/(vacancies|resumes|employers)\/[1-9]\d*\/?$/.test(window.location.pathname);
+  const isAuth = /^\/(login|register)\/?$/.test(window.location.pathname);
+  if (isPublic) {
+    sessionRestoring = restoreSession().catch(() => {
+      showToast('Не удалось проверить вход. Для проверки сессии обновите страницу', 'error');
+    }).finally(() => { sessionRestoring = null; });
+  } else {
+    try {
+      await restoreSession();
+    } catch {
+      if (!isAuth) {
+        const container = document.getElementById('page')!;
+        container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button button_secondary" type="button" data-session-retry>Повторить</button></section>';
+        container.querySelector('button')!.addEventListener('click', () => { void startApplication(); }, { once: true });
+        return;
+      }
     }
-    showToast('Не удалось проверить вход. Для проверки сессии обновите страницу', 'error');
   }
 
   new Header().render(document.getElementById('header')!);
@@ -77,29 +99,33 @@ async function startApplication(): Promise<void> {
 
   router
     .register('/', { title: 'Вакансии', page: VacanciesPage })
-    .register('/vacancies/new', { title: 'Создание вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: redirectGuest })
+    .register('/vacancies/new', { title: 'Создание вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: afterSession(redirectNonEmployer) })
     .register('/vacancies/:id', { title: 'Вакансия', page: VacancyPage })
-    .register('/vacancies/:id/edit', { title: 'Редактирование вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: redirectGuest })
-    .register('/applicants', { title: 'Отклики', page: ApplicantsPage, redirect: redirectGuest })
-    .register('/applicants/:id', { title: 'Отклик кандидата', page: ApplicantPage, redirect: redirectNonEmployer })
-    .register('/my/applications', { title: 'Мои отклики', loadPage: () => import('./pages/MyApplicationsPage'), redirect: redirectNonSeeker })
-    .register('/my/applications/:id', { title: 'История отклика', loadPage: () => import('./pages/MyApplicationPage'), redirect: redirectNonSeeker })
-    .register('/my/vacancies', { title: 'Мои вакансии', page: MyVacanciesPage, redirect: redirectGuest })
-    .register('/resumes', { title: 'Мои резюме', page: ResumesPage, redirect: redirectGuest })
-    .register('/resumes/new', { title: 'Создание резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: redirectGuest })
+    .register('/vacancies/:id/edit', { title: 'Редактирование вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: afterSession(redirectNonEmployer) })
+    .register('/applicants', { title: 'Отклики', page: ApplicantsPage, redirect: afterSession(redirectNonEmployer) })
+    .register('/applicants/:id', { title: 'Отклик кандидата', page: ApplicantPage, redirect: afterSession(redirectNonEmployer) })
+    .register('/my/applications', { title: 'Мои отклики', loadPage: () => import('./pages/MyApplicationsPage'), redirect: afterSession(redirectNonSeeker) })
+    .register('/my/applications/:id', { title: 'История отклика', loadPage: () => import('./pages/MyApplicationPage'), redirect: afterSession(redirectNonSeeker) })
+    .register('/my/vacancies', { title: 'Мои вакансии', page: MyVacanciesPage, redirect: afterSession(redirectNonEmployer) })
+    .register('/resumes', { title: 'Мои резюме', page: ResumesPage, redirect: afterSession(redirectNonSeeker) })
+    .register('/resumes/new', { title: 'Создание резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/resumes/:id', { title: 'Резюме', page: ResumePage })
-    .register('/resumes/:id/edit', { title: 'Редактирование резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: redirectGuest })
-    .register('/profile', { title: 'Профиль', page: ProfilePage, redirect: redirectGuest })
+    .register('/resumes/:id/edit', { title: 'Редактирование резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: afterSession(redirectNonSeeker) })
+    .register('/profile', { title: 'Профиль', page: ProfilePage, redirect: afterSession(redirectGuest) })
     .register('/employers/:id', { title: 'Профиль компании', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.CompanyProfilePage })) })
-    .register('/seekers/:id', { title: 'Профиль соискателя', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.SeekerProfilePage })), redirect: redirectNonEmployer })
-    .register('/profile/edit', { title: 'Редактирование профиля', loadPage: () => import('./pages/ProfileFormPage'), redirect: redirectGuest })
-    .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: redirectAuthorized })
-    .register('/register', { title: 'Регистрация', page: RegisterPage, layout: 'auth', redirect: redirectAuthorized })
+    .register('/seekers/:id', { title: 'Профиль соискателя', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.SeekerProfilePage })), redirect: afterSession(redirectNonEmployer) })
+    .register('/profile/edit', { title: 'Редактирование профиля', loadPage: () => import('./pages/ProfileFormPage'), redirect: afterSession(redirectGuest) })
+    .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: afterSession(redirectAuthorized) })
+    .register('/register', { title: 'Регистрация', page: RegisterPage, layout: 'auth', redirect: afterSession(redirectAuthorized) })
     .setNotFound({ title: 'Страница не найдена', page: NotFoundPage })
     .start();
 
   // После входа или выхода страница перерисовывается: пропадают кнопки владельца, а гостя уводит на вход.
-  onSessionChange(() => router.refresh());
+  onSessionChange(() => {
+    // Каталог не зависит от роли, и поздний ответ не должен стирать ввод в строке поиска.
+    if (sessionRestoring && location.pathname === '/') { return; }
+    router.refresh();
+  });
 }
 
 startRuntimeConfig();

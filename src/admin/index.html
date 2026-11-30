@@ -54,7 +54,7 @@
           <section class="panel load-state" id="load-state" aria-label="Состояние каталога">
             <h2 id="load-message" role="status">Загружаем ключи…</h2>
             <button class="secondary-button" type="button" id="retry" hidden>Повторить</button>
-            <a class="secondary-button" href="/login" id="login-link" hidden>Войти в HireNoon</a>
+            <a class="secondary-button" href="/login?next=%2Fadmin%2Fonlineconf%2F" id="login-link" hidden>Войти в HireNoon</a>
           </section>
 
           <section class="panel catalog" id="catalog" aria-label="Каталог ключей" hidden>
@@ -136,6 +136,7 @@
         <p class="form-error" id="flag-rollout-error" role="alert" hidden></p>
       </section>
       <p class="dialog-description" id="override-status" role="status" hidden></p>
+      <button class="secondary-button" type="button" id="override-retry" hidden>Повторить загрузку персональных настроек</button>
       <dl class="dialog-overrides" id="dialog-overrides">
         <div>
           <dt>Принудительно включён</dt>
@@ -402,6 +403,7 @@
               </div>
               <p class="field-hint" id="users-hint">ID пользователей через запятую или с новой строки.</p>
             </fieldset>
+            <p class="field-hint" id="editor-override-status" hidden>Персональные настройки не загружены. Основные параметры можно сохранить.</p>
           </fieldset>
         </fieldset>
         <p class="form-error" id="editor-error" role="alert" hidden></p>

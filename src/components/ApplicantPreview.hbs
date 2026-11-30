@@ -29,7 +29,7 @@
     <a href="/applicants/{{application_id}}">Подробная карточка кандидата</a>
     {{/if}}
     <form class="candidate-preview__form">
-      <label class="field" {{#if actionTitle}}hidden{{/if}}>Изменить этап
+      <label class="field" {{#if actionTitle}}{{#unless chooseStage}}hidden{{/unless}}{{/if}}>Изменить этап
         <select name="status" class="field__input" required>
           <option value="">Выберите этап</option><option value="reviewing">Рассмотрение</option>
           <option value="interview">Собеседование</option><option value="offer">Предложение</option>

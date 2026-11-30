@@ -38,7 +38,7 @@ export type Route = ({ page: PageConstructor } | { loadPage: () => Promise<{ def
    * Проверка доступа: возвращает путь, на который нужно уйти вместо показа страницы,
    * или `null`, если страницу можно показать.
    */
-  redirect?: () => string | null;
+  redirect?: () => string | null | Promise<string | null>;
 }
 
 /**
@@ -98,6 +98,7 @@ export default class Router {
   #isNavigating = false;
   #restoreHistory: (() => void) | null = null;
   #approvedPop = false;
+  #focusPending = false;
 
   /**
    * @param container Элемент, в который рендерятся страницы.
@@ -171,6 +172,7 @@ export default class Router {
       const state = { [HISTORY_INDEX]: this.#historyIndex };
       if (replace) { window.history.replaceState(state, '', target); }
       else { window.history.pushState(state, '', target); }
+      this.#focusPending = true;
       this.#render();
       window.scrollTo(0, 0);
     } finally {
@@ -206,6 +208,7 @@ export default class Router {
       this.#approvedPop = false;
       this.#historyIndex = index;
       this.#isNavigating = false;
+      this.#focusPending = true;
       this.#render();
       return;
     }
@@ -287,6 +290,14 @@ export default class Router {
     return { route: this.#notFound!, params: {} };
   }
 
+  /** Передаёт фокус основной области после смены страницы. */
+  #focusPage(): void {
+    if (!this.#focusPending) { return; }
+    this.#focusPending = false;
+    this.#container.tabIndex = -1;
+    this.#container.focus({ preventScroll: true });
+  }
+
   /**
    * Рисует страницу для текущего адреса.
    */
@@ -294,7 +305,9 @@ export default class Router {
     const version = ++this.#renderVersion;
     const path = normalizePath(window.location.pathname);
     const { route, params } = this.#match(path);
-    const redirectUrl = route.redirect?.();
+    const redirect = route.redirect?.();
+    const redirectUrl = redirect instanceof Promise ? await redirect : redirect;
+    if (version !== this.#renderVersion) { return; }
 
     if (redirectUrl) {
       window.history.replaceState(window.history.state, '', redirectUrl);
@@ -323,6 +336,7 @@ export default class Router {
         if (version === this.#renderVersion) {
           this.#container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось загрузить страницу</h1><button type="button" class="button button_secondary">Повторить</button></section>';
           this.#container.querySelector('button')!.addEventListener('click', () => { void this.#render(); }, { once: true });
+          this.#focusPage();
         }
         return;
       } finally {
@@ -335,5 +349,6 @@ export default class Router {
     }
     this.#currentPage = new PageClass({ router: this, params });
     this.#currentPage.render(this.#container);
+    this.#focusPage();
   }
 }

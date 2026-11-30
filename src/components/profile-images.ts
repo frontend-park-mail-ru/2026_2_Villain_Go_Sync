@@ -18,8 +18,11 @@ type ProfileAvatarChange = {
   initials: string;
 });
 
-const listeners = new Set<(change: ProfileAvatarChange) => void>();
+const SAVED_AVATAR_EVENT = 'hirenoon:saved-profile-image';
+const listeners = new Set<(change: ProfileAvatarChange, remote: boolean) => void>();
 const MAX_CACHED_IMAGE_GROUPS = 48;
+const PROFILE_IMAGE_EDGE = 512;
+const LARGE_PROFILE_IMAGE_BYTES = 128 * 1024;
 const cardImages = new WeakMap<HTMLElement, Map<string, HTMLElement[]>>();
 
 /**
@@ -63,11 +66,59 @@ export async function readProfileImagePreview(file: File): Promise<string> {
 }
 
 /**
- * Подписывает шапку на обновление аватарки без перезагрузки страницы.
- * @param listener Обработчик изменения.
+ * @param file PNG из поля загрузки.
+ * @returns Есть ли у PNG параметры анимации перед данными изображения.
  */
-export function onProfileAvatarChange(listener: (change: ProfileAvatarChange) => void): void {
+async function isAnimatedPNG(file: File): Promise<boolean> {
+  const data = new DataView(await file.arrayBuffer());
+  const animationControl = 0x6163544c; // acTL
+  const imageData = 0x49444154; // IDAT
+  for (let offset = 8; offset + 12 <= data.byteLength; offset += data.getUint32(offset) + 12) {
+    const type = data.getUint32(offset + 4);
+    if (type === animationControl) { return true; }
+    if (type === imageData) { break; }
+  }
+  return false;
+}
+
+/**
+ * Уменьшает тяжёлое статичное фото или логотип для загрузки в профиль.
+ * @param file Изображение, проверенное редактором.
+ * @returns Уменьшенный WebP, если браузер смог сократить размер файла, или исходный файл.
+ */
+export async function prepareProfileImageUpload(file: File): Promise<File> {
+  if (file.size <= LARGE_PROFILE_IMAGE_BYTES || file.type === 'image/webp') { return file; }
+  try {
+    if (file.type === 'image/png' && await isAnimatedPNG(file)) { return file; }
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    try {
+      const scale = Math.min(1, PROFILE_IMAGE_EDGE / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) { return file; }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    } finally {
+      image.close();
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.88));
+    if (blob?.type === 'image/webp' && blob.size < file.size) {
+      return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: blob.type });
+    }
+  } catch { /* Браузер может не поддерживать перекодирование. */ }
+  return file;
+}
+
+/**
+ * Подписывает на обновление аватарки без перезагрузки страницы.
+ * @param listener Обработчик изменения.
+ * @param signal Сигнал ухода со страницы.
+ */
+export function onProfileAvatarChange(listener: (change: ProfileAvatarChange, remote: boolean) => void, signal?: AbortSignal): void {
+  if (signal?.aborted) { return; }
   listeners.add(listener);
+  signal?.addEventListener('abort', () => listeners.delete(listener), { once: true });
 }
 
 /**
@@ -75,7 +126,41 @@ export function onProfileAvatarChange(listener: (change: ProfileAvatarChange) =>
  * @param change Новые данные аватарки владельца.
  */
 export function notifyProfileAvatarChange(change: ProfileAvatarChange): void {
-  for (const listener of listeners) { listener(change); }
+  for (const listener of listeners) { listener(change, false); }
+  if ('url' in change) {
+    try { localStorage.setItem(SAVED_AVATAR_EVENT, JSON.stringify(change)); } catch { /* Хранилище может быть недоступно. */ }
+  }
+}
+
+window.addEventListener('storage', (event) => {
+  if (event.key !== SAVED_AVATAR_EVENT || !event.newValue) { return; }
+  let change: ProfileAvatarChange;
+  try { change = JSON.parse(event.newValue); } catch { return; }
+  if (!change || !Number.isSafeInteger(change.id) || (change.role !== 'seeker' && change.role !== 'employer')
+    || !('url' in change) || typeof change.url !== 'string') { return; }
+  const url = profileImageURL(change.url);
+  if (change.url && !url) { return; }
+  for (const listener of listeners) { listener({ ...change, url }, true); }
+});
+
+/**
+ * Показывает аватар профиля и применяет сохранённые изменения из других вкладок.
+ * @param container Рамка изображения.
+ * @param url Адрес текущей картинки.
+ * @param fallback Инициалы или иконка роли.
+ * @param owner Владелец профиля.
+ * @param owner.id Идентификатор.
+ * @param owner.role Роль.
+ * @param signal Сигнал ухода со страницы.
+ */
+export function mountProfileAvatar(
+  container: HTMLElement, url: string, fallback: string | { role: UserRole },
+  { id, role }: { id: number; role: UserRole }, signal: AbortSignal,
+): void {
+  mountImage(container, url, fallback);
+  onProfileAvatarChange((change) => {
+    if (change.id === id && change.role === role && 'url' in change) { mountImage(container, change.url, fallback); }
+  }, signal);
 }
 
 /**

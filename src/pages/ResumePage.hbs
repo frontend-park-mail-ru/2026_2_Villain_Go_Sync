@@ -26,7 +26,9 @@
     <div class="empty-state">
       <h1 class="empty-state__title">{{error.title}}</h1>
       <p class="empty-state__text">{{error.text}}</p>
-      {{#if error.canRetry}}
+      {{#if error.loginPath}}
+        <a class="button button_secondary empty-state__button" href="{{error.loginPath}}">Войти</a>
+      {{else if error.canRetry}}
         <button class="button button_secondary empty-state__button" type="button" data-action="retry">
           Повторить
         </button>

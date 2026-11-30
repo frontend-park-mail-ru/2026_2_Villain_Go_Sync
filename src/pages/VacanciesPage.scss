@@ -22,6 +22,15 @@
     display: flex;
     align-items: flex-end;
     gap: 16px;
+
+    @media (max-width: 480px) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+
+      .field__input { padding-inline: 12px; }
+      .list-filter-trigger { grid-column: 1 / -1; justify-self: start; }
+    }
   }
 
   &__search-field {
@@ -45,6 +54,14 @@
 
       &.chip_selected:hover { background: var(--color-accent); }
     }
+  }
+
+  &__all-categories {
+    margin-top: 8px;
+
+    summary { width: fit-content; }
+    .chips { margin-top: 8px; }
+    .chip { max-width: 100%; overflow-wrap: anywhere; }
   }
 
   &__results {

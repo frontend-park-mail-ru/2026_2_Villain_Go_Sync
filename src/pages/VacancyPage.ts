@@ -23,6 +23,7 @@ export default class VacancyPage implements Page {
   #isDeleting = false;
   #isApplying = false;
   #hasApplied = false;
+  #checkingApplication = false;
 
   /**
    * @param props Параметры страницы.
@@ -109,6 +110,7 @@ export default class VacancyPage implements Page {
     this.#hasApplied = false;
     const user = getCurrentUser();
     const isOwner = user?.id !== null && user?.id === vacancy.employer_id;
+    this.#checkingApplication = user?.role === 'seeker' && !isOwner;
 
     this.#container.innerHTML = template({
       vacancy, conditions: conditions(vacancy), level: workLabel('experience_level', vacancy.experience_level),
@@ -117,20 +119,22 @@ export default class VacancyPage implements Page {
       isOwner,
       // Гостя кнопка отклика ведёт на вход, работодателю отклик не нужен.
       isGuest: !isAuthorized(),
+      loginPath: '/login?' + new URLSearchParams({ next: `/vacancies/${vacancy.id}` }),
       showActions: isOwner || user?.role !== 'employer',
       published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),
       salary: formatSalary(vacancy.salary_from, vacancy.salary_to, vacancy.currency),
       hasSalary: (vacancy.salary_from !== null && vacancy.salary_from !== undefined) || (vacancy.salary_to !== null && vacancy.salary_to !== undefined),
     });
     this.#updateApplyButton();
-    if (user?.role === 'seeker') {
+    if (this.#checkingApplication) {
       try {
         const mine = await getMyApplications(signal);
-        if (!signal.aborted && mine.some((item) => item.vacancy_id === vacancy.id)) {
-          this.#hasApplied = true;
-          this.#updateApplyButton();
-        }
+        this.#hasApplied = mine.some((item) => item.vacancy_id === vacancy.id);
       } catch { /* API отклонит дубликат, даже если список временно недоступен. */ }
+      finally {
+        this.#checkingApplication = false;
+        if (!signal.aborted) { this.#updateApplyButton(); }
+      }
     }
   }
 
@@ -139,8 +143,9 @@ export default class VacancyPage implements Page {
     const button = this.#container.querySelector<HTMLButtonElement>('[data-action="apply"]');
     if (!button) { return; }
     const enabled = currentRuntimeConfig().applicationsEnabled;
-    button.disabled = this.#hasApplied || !enabled;
-    button.dataset.label = this.#hasApplied ? 'Вы уже откликнулись' : 'Откликнуться';
+    button.disabled = this.#checkingApplication || this.#hasApplied || !enabled;
+    button.dataset.label = this.#checkingApplication ? 'Проверяем отклик…'
+      : this.#hasApplied ? 'Вы уже откликнулись' : 'Откликнуться';
     if (button.getAttribute('aria-busy') !== 'true') { button.textContent = button.dataset.label; }
     const notice = this.#container.querySelector<HTMLElement>('[data-applications-notice]')!;
     notice.hidden = enabled || this.#hasApplied;
@@ -155,7 +160,7 @@ export default class VacancyPage implements Page {
     const button = target.closest<HTMLButtonElement>('[data-action="apply"]')!;
     const userId = getCurrentUser()?.id ?? null;
 
-    if (this.#isApplying || this.#hasApplied || !currentRuntimeConfig().applicationsEnabled) {
+    if (this.#isApplying || this.#checkingApplication || this.#hasApplied || !currentRuntimeConfig().applicationsEnabled) {
       return;
     }
 
@@ -211,7 +216,7 @@ export default class VacancyPage implements Page {
       cancelLabel: 'Отмена',
     });
 
-    if (!isConfirmed) {
+    if (!isConfirmed || this.#abortController.signal.aborted) {
       return;
     }
 
@@ -220,12 +225,13 @@ export default class VacancyPage implements Page {
     try {
       await deleteVacancy(this.#id);
     } catch (error) {
-      showToast((error as Error).message, 'error');
+      if (!this.#abortController.signal.aborted) { showToast((error as Error).message, 'error'); }
       return;
     } finally {
       this.#isDeleting = false;
     }
 
+    if (this.#abortController.signal.aborted) { return; }
     showToast('Вакансия удалена');
     this.#router.navigate('/my/vacancies');
   }

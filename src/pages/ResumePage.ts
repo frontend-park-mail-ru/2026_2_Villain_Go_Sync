@@ -1,5 +1,6 @@
 import { recordText, conditions } from '../components/work-options';
 import { ApiError, deleteResume, getResume, type Resume } from '../api';
+import { authPath } from '../auth-flow';
 import { confirmAction } from '../components/Modal';
 import { showToast } from '../components/toast';
 import type { Page, PageProps } from '../router';
@@ -86,7 +87,13 @@ export default class ResumePage implements Page {
         return;
       }
 
-      if (error instanceof ApiError && error.status === 404) {
+      if (error instanceof ApiError && error.status === 401) {
+        this.#container.innerHTML = template({ error: {
+          title: 'Войдите, чтобы открыть резюме',
+          text: 'После входа вы вернётесь к этому резюме.',
+          loginPath: authPath('/login', `/resumes/${this.#id}`),
+        } });
+      } else if (error instanceof ApiError && error.status === 404) {
         this.#renderNotFound();
       } else {
         this.#container.innerHTML = template({
@@ -140,7 +147,7 @@ export default class ResumePage implements Page {
       cancelLabel: 'Отмена',
     });
 
-    if (!isConfirmed) {
+    if (!isConfirmed || this.#abortController.signal.aborted) {
       return;
     }
 
@@ -149,12 +156,13 @@ export default class ResumePage implements Page {
     try {
       await deleteResume(this.#id);
     } catch (error) {
-      showToast((error as Error).message, 'error');
+      if (!this.#abortController.signal.aborted) { showToast((error as Error).message, 'error'); }
       return;
     } finally {
       this.#isDeleting = false;
     }
 
+    if (this.#abortController.signal.aborted) { return; }
     showToast('Резюме удалено');
     this.#router.navigate('/resumes');
   }

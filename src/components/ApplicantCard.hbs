@@ -16,6 +16,13 @@
       <p>{{coverLetter}}</p>
     </details>
   {{/if}}
-  <footer class="applicant-card__bottom"><small>{{date}}</small><button type="button" class="icon-button" aria-label="Быстрый просмотр" data-preview="{{id}}">⋮</button></footer>
+  <footer class="applicant-card__bottom">
+    <small>{{date}}</small>
+    {{#if changeStage}}
+      <button type="button" class="button button_ghost" data-preview="{{id}}" data-change-stage>Изменить этап</button>
+    {{else}}
+      <button type="button" class="icon-button" aria-label="Быстрый просмотр" data-preview="{{id}}">⋮</button>
+    {{/if}}
+  </footer>
   {{#if resumeId}}<a class="applicant-card__button" href="/resumes/{{resumeId}}">Смотреть резюме</a>{{/if}}
 </article>

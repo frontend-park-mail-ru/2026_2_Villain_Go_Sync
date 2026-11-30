@@ -1,4 +1,5 @@
-import { register, type UserRole } from '../api';
+import { ApiError, fetchCurrentUser, register, type UserRole } from '../api';
+import { authPath } from '../auth-flow';
 import { initPasswordToggles, setFieldError, setFieldInvalid, setLoading } from '../components/form';
 import { hideToast, showToast } from '../components/toast';
 import type { Page, PageProps } from '../router';
@@ -25,6 +26,7 @@ export default class RegisterPage implements Page {
   #router: Router;
   #isSubmitting = false;
   #isDestroyed = false;
+  #awaitingSession = false;
 
   /**
    * @param props Параметры страницы.
@@ -39,7 +41,7 @@ export default class RegisterPage implements Page {
    * @param container Контейнер страницы.
    */
   render(container: HTMLElement): void {
-    container.innerHTML = template();
+    container.innerHTML = template({ loginPath: authPath('/login') });
 
     const form = container.querySelector<HTMLFormElement>('.auth__form')!;
 
@@ -78,11 +80,11 @@ export default class RegisterPage implements Page {
     setFieldInvalid(email, Boolean(emailError));
     setFieldError(password, passwordError);
 
-    if (roleError || emailError) {
+    if (!this.#awaitingSession && (roleError || emailError)) {
       showToast(roleError || emailError, 'error');
     }
 
-    if (roleError || emailError || passwordError) {
+    if (!this.#awaitingSession && (roleError || emailError || passwordError)) {
       return;
     }
 
@@ -92,12 +94,26 @@ export default class RegisterPage implements Page {
     setLoading(button, true);
 
     try {
-      await register({ email: email.value.trim(), password: password.value, role: role.value as UserRole });
+      if (!this.#awaitingSession) {
+        await register({ email: email.value.trim(), password: password.value, role: role.value as UserRole });
+        this.#awaitingSession = true;
+      }
+      await fetchCurrentUser();
     } catch (error) {
-      if (!this.#isDestroyed) { showToast((error as Error).message, 'error'); }
+      if (this.#awaitingSession && error instanceof ApiError && error.status === 401) {
+        if (!this.#isDestroyed) {
+          showToast('Аккаунт создан. Войдите с указанной почтой и паролем.', 'error');
+          void this.#router.navigate(authPath('/login'));
+        }
+        return;
+      }
+      if (!this.#isDestroyed) {
+        showToast(this.#awaitingSession ? 'Аккаунт создан. Повторите проверку входа.' : (error as Error).message, 'error');
+      }
       return;
     } finally {
       this.#isSubmitting = false;
+      button.dataset.label = this.#awaitingSession ? 'Повторить проверку входа' : 'Создать аккаунт';
       setLoading(button, false);
     }
 

@@ -41,7 +41,18 @@
 
     &[inert] input::placeholder { color: transparent; }
 
-    @include mobile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 900px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+
+      input { padding-inline: 12px; }
+    }
+
+    @media (max-width: 480px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      [name='vacancy'], input { grid-column: 1 / -1; }
+    }
   }
 
   &__loading-status {
@@ -213,33 +224,72 @@
   &__views button { padding: 12px; border: 0; border-radius: var(--radius-small); font: inherit; color: inherit; background: transparent; cursor: pointer; }
   &__views [aria-pressed=true] { color: white; background: var(--color-accent); }
   &__board { display: grid; grid-template-columns: repeat(5, minmax(210px, 1fr)); gap: 16px; overflow-x: auto; }
+  &__board_compact {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+
+    .applicant-card__detail { white-space: normal; overflow-wrap: anywhere; }
+    .applicant-card__bottom { flex-wrap: wrap; gap: 4px; }
+    .applicant-card__bottom .button { padding-inline: 12px; }
+  }
   &__table-wrap { overflow: auto; }
-  &__table { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); width: 100%; padding: 16px; text-align: left; font-size: 14px; }
+  &__table { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); width: 100%; padding: 16px; text-align: left; font-size: 14px; overflow-wrap: anywhere; }
   &__table th, &__table td { padding: 14px 8px; border-bottom: 1px solid var(--color-border); }
   &__table td > .skeleton { max-width: 96px; }
   &__table .applicant-card__skeleton-action { width: 96px; height: 32px; }
+  &__table-label { display: none; }
+
+  @include mobile {
+    &__table {
+      display: block;
+      padding: 0;
+
+      thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      tbody { display: block; }
+      tbody tr { display: grid; gap: 8px; padding: 16px; }
+      tbody tr + tr { border-top: 1px solid var(--color-border); }
+      td { display: block; padding: 0; border: 0; }
+      td .button { padding-inline: 0; }
+    }
+
+    &__table-label { display: inline; color: var(--color-text-muted); }
+  }
 }
 .pipeline {
   display: flex; flex-direction: column; padding: 12px; gap: 12px; min-width: 0; border: 1px solid var(--color-border);
-  border-radius: var(--radius); background: #fbf1ea; height: clamp(480px, calc(100dvh - 380px), 740px);
-  h2 { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 16px; }
-  h2 span { padding: 2px 8px; border-radius: 6px; font-size: 13px; background: var(--color-surface); }
-  h2 &__count-skeleton { width: 24px; height: 26px; background: var(--color-skeleton); }
+  border-radius: var(--radius); background: #fbf1ea;
+  > h2 { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 16px; }
+  > h2 span { padding: 2px 8px; border-radius: 6px; font-size: 13px; background: var(--color-surface); }
+  > h2 .pipeline__count-skeleton { width: 24px; height: 26px; background: var(--color-skeleton); }
   &_new { background: #e8f1ff; }
   &_accepted { background: var(--color-accent-soft); }
   &_rejected { background: #e8ddd7; }
-  &__cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-y: auto; overflow-x: hidden; }
-  .applicant-card { position: relative; min-width: 0; min-height: 228px; padding: 12px; gap: 8px; }
-  .applicant-card:hover, .applicant-card:focus-within { border-color: var(--color-accent); }
-  .applicant-card__avatar, .applicant-card__skeleton-avatar { width: 36px; height: 36px; font-size: 12px; }
-  .applicant-card__letter, .applicant-card__button { display: none; }
-  .applicant-card__details { padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-muted); }
-  .applicant-card__bottom { border: 0; }
-  .applicant-card__bottom button::after { content: ''; position: absolute; inset: 0; }
-  .applicant-card__identity { flex-wrap: wrap; gap: 6px; }
-  .applicant-card__status { display: none; }
-  .applicant-card__name { font-size: 14px; }
-  .applicant-card__name a { position: relative; z-index: 1; }
+  &__cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  &__empty { margin: 0; padding: 12px; color: var(--color-text-muted); }
+
+  &_desktop {
+    height: clamp(480px, calc(100dvh - 380px), 740px);
+
+    .pipeline__cards { overflow-y: auto; overflow-x: hidden; }
+    .applicant-card { position: relative; min-width: 0; min-height: 228px; padding: 12px; gap: 8px; }
+    .applicant-card:hover, .applicant-card:focus-within { border-color: var(--color-accent); }
+    .applicant-card__avatar, .applicant-card__skeleton-avatar { width: 36px; height: 36px; font-size: 12px; }
+    .applicant-card__letter, .applicant-card__button { display: none; }
+    .applicant-card__details { padding-top: 12px; border-top: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-muted); }
+    .applicant-card__bottom { border: 0; }
+    .applicant-card__bottom button::after { content: ''; position: absolute; inset: 0; }
+    .applicant-card__identity { flex-wrap: wrap; gap: 6px; }
+    .applicant-card__status { display: none; }
+    .applicant-card__name { font-size: 14px; }
+    .applicant-card__name a { position: relative; z-index: 1; }
+  }
 }
 .applicant-card {
   &__identity { flex-wrap: wrap; }

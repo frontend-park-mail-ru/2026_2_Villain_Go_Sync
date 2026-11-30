@@ -88,6 +88,28 @@ for (const kind of ['present', 'null', 'broken', 'vacancy-missing']) {
   });
 }
 
+test('мои отклики запрашивают логотипы по мере прокрутки', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  const state = await setup(page, 'present', 'seeker');
+  await page.route('**/api/seeker/applications', (route) => route.fulfill({ json: {
+    data: Array.from({ length: 20 }, (_, index) => ({
+      id: index + 1, vacancy_id: index + 10, vacancy_title: `Вакансия ${index + 1}`,
+      company_name: 'Компания', status: 'created', created_at: '2026-11-10',
+    })),
+  } }));
+  await page.route(/\/api\/vacancies\/\d+$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    state.vacancyRequests.push(path);
+    return route.fulfill({ json: { data: { id: Number(path.split('/').at(-1)), logo_url: null } } });
+  });
+  await page.goto('/my/applications');
+  await expect(page.getByRole('heading', { name: 'Вакансия 20' })).toBeVisible();
+  await expect.poll(() => state.vacancyRequests.length).toBeGreaterThan(0);
+  expect(state.vacancyRequests).not.toContain('/api/vacancies/10');
+  await page.getByRole('heading', { name: 'Вакансия 1', exact: true }).scrollIntoViewIfNeeded();
+  await expect.poll(() => state.vacancyRequests).toContain('/api/vacancies/10');
+});
+
 for (const path of ['/', '/applicants']) {
   for (const kind of ['present', 'null', 'omitted', 'empty', 'whitespace', 'broken', 'external']) {
     test(`картинка карточки: ${path}, ${kind}`, async ({ page }) => {

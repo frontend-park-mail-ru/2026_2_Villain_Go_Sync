@@ -5,7 +5,7 @@
       <p>Управляйте кандидатами на всех этапах найма</p>
     </div>
     <div class="applicants__views" role="group" aria-label="Вид откликов">
-      <button type="button" data-view="board" aria-pressed="true"><span aria-hidden="true">◫</span> Доска</button>
+      <button type="button" data-view="board" aria-pressed="false"><span aria-hidden="true">◫</span> Доска</button>
       <button type="button" data-view="table" aria-pressed="false"><span aria-hidden="true">☷</span> Список</button>
       <button type="button" data-view="cards" aria-pressed="false"><span aria-hidden="true">▦</span> Карточки</button>
     </div>
@@ -13,7 +13,7 @@
   <form class="applicants__search" role="search" novalidate hidden>
     <select class="field__input" name="vacancy" aria-label="Вакансия">
       <option value="">Все вакансии</option></select>
-    <input class="field__input" id="applicants-query" type="search" placeholder="Имя, должность, резюме или вакансия" aria-label="Поиск по имени, должности, резюме или вакансии">
+    <input class="field__input" id="applicants-query" type="search" placeholder="Имя, резюме или вакансия" aria-label="Поиск по имени, должности, резюме или вакансии">
     <select class="field__input" name="days" aria-label="Период">
       <option value="">За всё время</option>
       <option value="30">За 30 дней</option>

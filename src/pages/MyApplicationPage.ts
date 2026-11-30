@@ -1,4 +1,4 @@
-import { getMyApplications, getVacancy, type SeekerApplication } from '../api';
+import { getMyApplication, getVacancy, type SeekerApplication } from '../api';
 import { applicationDate, applicationHistory, rejectionReasonLabel } from '../components/application-status';
 import { workLabel } from '../components/work-options';
 import type { Page, PageProps } from '../router';
@@ -49,9 +49,8 @@ export default class MyApplicationPage implements Page {
     }
     this.#container.innerHTML = template({ loading: true });
     try {
-      const applications = await getMyApplications(signal);
+      const application = await getMyApplication(this.#id, signal);
       if (signal.aborted) { return; }
-      const application = applications.find(({ id }) => id === this.#id);
       if (!application) {
         this.#container.innerHTML = template({ notFound: true });
         return;

@@ -82,6 +82,19 @@ test('гость открывает профиль компании из вак�
   expect(state.requests).not.toContain('/api/employer/vacancies');
 });
 
+test('каталог компании проверяет владельца вакансии, если API игнорирует фильтр', async ({ page }) => {
+  await mockPublicProfiles(page, null);
+  await page.route('**/api/vacancies?*', (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    const items = cursor ? [vacancy] : [{ ...vacancy, id: 11, employer_id: 99, title: 'Чужая вакансия' }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? null : 'next' } } } });
+  });
+
+  await page.goto('/?employer_id=8');
+  await expect(page.locator('.vacancy-card__title')).toHaveText([vacancy.title]);
+  await expect(page.getByText('Чужая вакансия')).toHaveCount(0);
+});
+
 test('работодатель открывает профиль соискателя из резюме', async ({ page }) => {
   await mockPublicProfiles(page, 'employer');
   await page.goto('/resumes/6');
@@ -112,10 +125,15 @@ test('работодатель открывает подробности отк�
   await expect(page.getByText(/Начато рассмотрение/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Редактировать заметку' }).click();
-  await page.getByRole('textbox', { name: 'Заметка в этой вкладке' }).fill('Обсудить опыт работы с Go');
+  await page.getByRole('textbox', { name: 'Заметка в этом браузере' }).fill('Обсудить опыт работы с Go');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await page.reload();
   await expect(page.getByText('Обсудить опыт работы с Go')).toBeVisible();
+  const newTab = await page.context().newPage();
+  await mockPublicProfiles(newTab, 'employer');
+  await newTab.goto('/applicants/3');
+  await expect(newTab.getByText('Обсудить опыт работы с Go')).toBeVisible();
+  await newTab.close();
   expect(state.statusUpdates).toEqual([]);
 
   await page.getByRole('button', { name: 'Перевести на собеседование' }).click();
@@ -152,6 +170,23 @@ test('соискатель не может открыть страницы ра�
   }
   expect(state.requests).not.toContain('/api/seekers/7');
   expect(state.requests).not.toContain('/api/employer/applications');
+});
+
+test('прямые ссылки на личные списки и редакторы проверяют роль', async ({ page }) => {
+  let role = 'seeker';
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: { data: path === '/api/me' ? { id: 5, role } : [] } });
+  });
+  for (const path of ['/my/vacancies', '/applicants', '/vacancies/new', '/vacancies/9/edit']) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/');
+  }
+  role = 'employer';
+  for (const path of ['/resumes', '/resumes/new', '/resumes/6/edit']) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/');
+  }
 });
 
 test('действия в подробном отклике помещаются на планшете', async ({ page }) => {

@@ -1,5 +1,9 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
 import { mountFormSteps } from '../components/form-steps';
+import { mountResumeProfileImport } from '../components/resume-profile-import';
+import { updateEditorSummary } from '../components/editor-summary';
+import { experienceRecords, experienceSummary } from '../components/career-view';
+import { workLabel } from '../components/work-options';
 import { RESUME_FIELD_LIMITS, getResumeFieldError } from '@hirenoon/validation';
 import { saveCreationDraft, restoreCreationDraft, clearCreationDraft, hasCreationDraft } from '../components/creation-draft';
 import { getRequiredProfile, showMissingProfile } from '../profile-required';
@@ -33,8 +37,11 @@ interface ResumeFormElements extends HTMLFormControlsCollection {
  */
 export default class ResumeFormPage implements Page {
   #router: Router;
-  #copy = new URLSearchParams(location.search).get('copy');
-  #draftPath = this.#copy === null ? '/resumes/new' : '/resumes/new?copy=' + encodeURIComponent(this.#copy);
+  #search = new URLSearchParams(location.search);
+  #copy = this.#search.get('copy');
+  #vacancy = this.#copy === null && /^[1-9]\d*$/.test(this.#search.get('vacancy') ?? '') ? this.#search.get('vacancy') : null;
+  #draftPath = this.#copy !== null ? '/resumes/new?copy=' + encodeURIComponent(this.#copy)
+    : this.#vacancy ? `/resumes/new?vacancy=${this.#vacancy}` : '/resumes/new';
   /** Идентификатор редактируемого резюме; `null` при создании. */
   #id: number | null;
   #abortController = new AbortController();
@@ -200,12 +207,43 @@ export default class ResumeFormPage implements Page {
     });
 
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
-    mountEditorDetails(this.#form!, resume);
+    const writers = mountEditorDetails(this.#form!, resume);
     if (this.#id === null) { restoreCreationDraft(this.#draftPath, this.#form!); }
     this.#initialValues = JSON.stringify(this.#readFields());
     updateTextFields(this.#form!, RESUME_FIELD_LIMITS, getResumeFieldError);
+    const closePicker = mountResumeProfileImport(this.#form!, writers, this.#abortController.signal);
     mountFormSteps(this.#form!, (field) => getResumeFieldError(field.name as keyof typeof RESUME_FIELD_LIMITS, field.value),
-      this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined);
+      this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined,
+      closePicker, () => this.#updateReview());
+  }
+
+  /** Показывает перед публикацией структурированные записи и обычные текстовые поля. */
+  #updateReview(): void {
+    const fields = this.#readFields();
+    const join = (values: unknown[]): string => values.filter((value) => value !== null && value !== undefined && value !== '').join(' · ');
+    const experience = experienceRecords(fields.experience_items).map(({ title, caption, text }) => join([title, caption, text]));
+    const education = (fields.education_items ?? []).map(({ institution, specialization, completion_year, record_type }) =>
+      join([institution, specialization, completion_year, record_type]));
+    const projects = (fields.projects ?? []).map(({ title, description, url }) => join([title, description, url]));
+    const format = workLabel('work_format', fields.work_format);
+    const employment = workLabel('employment_type', fields.employment_type);
+    const schedule = workLabel('work_schedule', fields.work_schedule);
+    const skills = (fields.skills ?? []).map(({ name }) => name);
+    updateEditorSummary(this.#form!, {
+      'target-position': fields.target_position || fields.title,
+      salary: typeof fields.salary_from === 'number' && Number.isFinite(fields.salary_from)
+        ? `от ${fields.salary_from.toLocaleString('ru-RU')} ₽` : '',
+      format: join([format, employment]),
+      schedule,
+      experience: [...experience, fields.experience].filter(Boolean).join('\n'),
+      education: [...education, fields.education].filter(Boolean).join('\n'),
+      projects: projects.filter(Boolean).join('\n'),
+      skills: skills.join(', '),
+      'location-format': join([fields.city, format]),
+      'employment-schedule': join([employment, schedule]),
+      'experience-duration': experienceSummary(fields.experience_items),
+      description: fields.description.slice(0, 500),
+    }, skills);
   }
 
   /**
@@ -240,6 +278,7 @@ export default class ResumeFormPage implements Page {
    * @returns Путь страницы.
    */
   #backPath(id: number | null): string {
+    if (this.#id === null && this.#vacancy) { return `/vacancies/${this.#vacancy}`; }
     return id === null ? '/resumes' : `/resumes/${id}`;
   }
 
@@ -274,7 +313,7 @@ export default class ResumeFormPage implements Page {
       showToast('Не удалось сохранить черновик. Скопируйте текст перед переходом к профилю', 'error');
       return;
     }
-    this.#router.navigate('/profile/edit?next=' + (this.#copy === null ? '/resumes/new' : encodeURIComponent(this.#draftPath)), { force: true });
+    this.#router.navigate('/profile/edit?next=' + encodeURIComponent(this.#draftPath), { force: true });
   }
 
   /**
@@ -326,6 +365,7 @@ export default class ResumeFormPage implements Page {
 
     if (!this.#isDestroyed) {
       if (this.#id === null) { clearCreationDraft(this.#draftPath); }
+      if (this.#id === null && this.#vacancy) { showToast('Резюме создано. Теперь можно откликнуться на вакансию'); }
       this.#router.navigate(this.#backPath(id), { force: true });
     }
   }

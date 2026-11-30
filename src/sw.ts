@@ -4,6 +4,7 @@ import { clientsClaim } from 'workbox-core';
 import { addRoute, createHandlerBoundToURL, precache } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { NetworkFirst } from 'workbox-strategies';
+import { PUBLIC_API_CACHE } from './public-api-cache';
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -23,9 +24,11 @@ registerRoute(new NavigationRoute(async (options) => {
 }, { denylist: [/^\/api(?:\/|\?|$)/, /^\/admin\/onlineconf(?:\/|\?|$)/] }));
 addRoute();
 
-// Кэшируется только общий список вакансий. Ответы, зависящие от сессии (например, /api/me), всегда идут в сеть:
-// устаревшая копия показала бы пользователя вошедшим после выхода.
+// Для карточек компаний сохраняем только публичный ответ, запрошенный без cookie.
 registerRoute(
-  ({ url, request }) => request.method === 'GET' && url.pathname === '/api/vacancies',
-  new NetworkFirst({ cacheName: 'api', networkTimeoutSeconds: 3 }),
+  ({ url, request }) => request.method === 'GET' && (
+    /^\/api\/(?:vacancies(?:\/[1-9]\d*)?|vacancy-categories)$/.test(url.pathname)
+    || (request.credentials === 'omit' && /^\/api\/employers\/[1-9]\d*$/.test(url.pathname))
+  ),
+  new NetworkFirst({ cacheName: PUBLIC_API_CACHE, networkTimeoutSeconds: 3 }),
 );

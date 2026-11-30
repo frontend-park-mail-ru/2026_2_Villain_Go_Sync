@@ -1,5 +1,44 @@
 import { test, expect } from '@playwright/test';
 
+for (const role of ['seeker', 'employer']) {
+  test(`карточка отклика прекращает читать список после совпадения: ${role}`, async ({ page }) => {
+    let pages = 0;
+    await page.route('**/api/**', (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (pathname === '/api/me') {
+        return route.fulfill({ json: { data: { id: 4, role } } });
+      }
+      if (pathname === `/api/${role}/applications`) {
+        pages++;
+        const cursor = searchParams.get('cursor');
+        const id = cursor ? 2 : 1;
+        const items = [{ id, application_id: id, vacancy_title: 'Нужная вакансия', first_name: 'Иван', status: 'created' }];
+        return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? 'later' : 'next' } } } });
+      }
+      return route.fulfill({ json: { data: [] } });
+    });
+    await page.goto(role === 'seeker' ? '/my/applications/2' : '/applicants/2');
+    await expect(page.getByRole('heading', { name: role === 'seeker' ? 'Нужная вакансия' : 'Иван', exact: true })).toBeVisible();
+    expect(pages).toBe(2);
+  });
+}
+
+test('ссылка из вакансии без откликов не показывает кандидатов на другие вакансии', async ({ page }) => {
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === '/api/me' ? { id: 4, role: 'employer' } : path === '/api/employer/applications' ? [{
+      application_id: 1, vacancy_id: 1, vacancy_title: 'Другая вакансия',
+      first_name: 'Иван', last_name: 'Петров', status: 'created',
+    }] : [];
+    return route.fulfill({ json: { data } });
+  });
+
+  await page.goto('/applicants?vacancy=2');
+  await expect(page.getByRole('combobox', { name: 'Вакансия' })).toHaveValue('2');
+  await expect(page.getByRole('heading', { name: 'По вашему запросу ничего не найдено' })).toBeVisible();
+  await expect(page.getByText('Иван Петров')).toHaveCount(0);
+});
+
 test('во время загрузки откликов заглушки соответствуют выбранному виду', async ({ page }) => {
   let release;
   const pending = new Promise((resolve) => { release = resolve; });
@@ -28,10 +67,11 @@ test('во время загрузки откликов заглушки соо�
     await expect(results).toHaveAttribute('aria-busy', 'true');
     await expect(search).toBeVisible();
     await expect(search).toHaveJSProperty('inert', true);
-    await expect(results.locator('.pipeline .applicant-card_skeleton')).toHaveCount(5);
-
-    await page.getByRole('button', { name: 'Карточки' }).click();
+    await expect(page.getByRole('button', { name: 'Карточки' })).toHaveAttribute('aria-pressed', 'true');
     await expect(results.locator('.card-grid .applicant-card_skeleton')).toHaveCount(3);
+
+    await page.getByRole('button', { name: 'Доска' }).click();
+    await expect(results.locator('.pipeline .applicant-card_skeleton')).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Список' }).click();
     await expect(results.locator('.applicants__table tbody tr')).toHaveCount(3);
@@ -45,6 +85,47 @@ test('во время загрузки откликов заглушки соо�
   await expect(results).toHaveAttribute('aria-busy', 'false');
   await expect(status).toHaveCount(0);
   await expect(search).toHaveJSProperty('inert', false);
+});
+
+test('на телефоне отклики сгруппированы по одному этапу и меняются из карточки доски', async ({ page }) => {
+  const applicant = {
+    application_id: 1, vacancy_id: 1, vacancy_title: 'Разработчик', resume_title: 'Frontend',
+    first_name: 'Иван', last_name: 'Петров', status: 'created', applied_at: '2026-11-07T10:00:00Z',
+  };
+  let saved;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    let data = [];
+    if (pathname === '/api/me') { data = { id: 4, role: 'employer' }; }
+    if (pathname === '/api/employer/applications') { data = [applicant]; }
+    if (pathname === '/api/employer/applications/1/status') {
+      saved = route.request().postDataJSON();
+      data = { status: saved.status, status_changed_at: '2026-11-08T10:00:00Z' };
+    }
+    return route.fulfill({ json: { data } });
+  });
+
+  await page.goto('/applicants');
+  await expect(page.getByRole('button', { name: 'Карточки' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Доска' }).click();
+  const stage = page.getByRole('combobox', { name: 'Этап отклика' });
+  await expect(stage).toHaveValue('new');
+  await expect(page.locator('.pipeline')).toHaveCount(1);
+  await stage.selectOption('interview');
+  await expect(page.getByText('На этом этапе пока нет откликов.')).toBeVisible();
+  await stage.selectOption('new');
+
+  await page.getByRole('button', { name: 'Изменить этап' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Изменить этап отклика' });
+  await dialog.getByRole('combobox', { name: 'Изменить этап' }).selectOption('interview');
+  await dialog.getByRole('button', { name: 'Сохранить этап' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(saved).toEqual({ status: 'interview', comment: '' });
+  await expect(stage.getByRole('option', { name: 'Новые (0)' })).toHaveCount(1);
+  await expect(stage.getByRole('option', { name: 'Собеседование (1)' })).toHaveCount(1);
+  await stage.selectOption('interview');
+  await expect(page.getByRole('link', { name: 'Иван Петров' })).toBeVisible();
 });
 
 test('отклики открывают приложенное резюме без запросов по каждой вакансии', async ({ page }) => {

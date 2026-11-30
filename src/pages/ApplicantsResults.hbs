@@ -13,13 +13,30 @@
     <p class="applicants__count">Откликов по выбранным вакансиям: {{total}}</p>
   {{/if}}
   {{#if board}}
-    <div class="applicants__board" {{#if isLoading}}aria-hidden="true"{{/if}}>
+    {{#if boardStages}}
+      <label class="field">
+        Этап отклика
+        <select class="field__input" data-board-stage>
+          {{#each boardStages}}<option value="{{type}}" {{#if selected}}selected{{/if}}>{{title}} ({{count}})</option>{{/each}}
+        </select>
+      </label>
+    {{/if}}
+    <div class="applicants__board{{#if compactBoard}} applicants__board_compact{{/if}}" {{#if isLoading}}aria-hidden="true"{{/if}}>
       {{#each columns}}
-        <section class="pipeline pipeline_{{type}}" {{#if stage}}data-stage="{{stage}}"{{/if}}>
-          <h2>{{title}} <span{{#if ../isLoading}} class="skeleton pipeline__count-skeleton"{{/if}}>{{count}}</span></h2>
+        <section class="pipeline pipeline_{{type}}{{#unless ../compactBoard}} pipeline_desktop{{/unless}}"
+          {{#unless ../compactBoard}}{{#if stage}}data-stage="{{stage}}"{{/if}}{{/unless}}>
+          {{#unless ../boardStages}}
+            <h2>{{title}} <span{{#if ../isLoading}} class="skeleton pipeline__count-skeleton"{{/if}}>{{count}}</span></h2>
+          {{/unless}}
           <div class="pipeline__cards">
             {{#if ../isLoading}}
               {{> "./ApplicantCardSkeleton" board=true}}
+            {{else if ../compactBoard}}
+              {{#each cards}}
+                {{> "../components/ApplicantCard" changeStage=true}}
+              {{else}}
+                <p class="pipeline__empty">На этом этапе пока нет откликов.</p>
+              {{/each}}
             {{else}}
               {{#each cards}}
                 {{> "../components/ApplicantCard" board=true}}
@@ -31,18 +48,18 @@
     </div>
   {{else if table}}
     <div class="applicants__table-wrap" {{#if isLoading}}aria-hidden="true"{{/if}}>
-      <table class="applicants__table">
-        <thead>
-          <tr>
-            <th>Кандидат</th>
-            <th>Вакансия</th>
-            <th>Резюме</th>
-            <th>Статус</th>
-            <th>Дата</th>
-            <th>Действие</th>
+      <table class="applicants__table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Кандидат</th>
+            <th role="columnheader" scope="col">Вакансия</th>
+            <th role="columnheader" scope="col">Резюме</th>
+            <th role="columnheader" scope="col">Статус</th>
+            <th role="columnheader" scope="col">Дата</th>
+            <th role="columnheader" scope="col">Действие</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {{#if isLoading}}
             {{#each skeletons}}
               <tr>
@@ -61,18 +78,18 @@
             {{/each}}
           {{else}}
             {{#each applicants}}
-              <tr>
-                <td>
+              <tr role="row">
+                <td role="cell">
                   <div class="applicant-card__identity">
                     <span class="applicant-card__avatar" data-image-url="{{avatarUrl}}" aria-hidden="true">{{initials}}</span>
                     <a href="/applicants/{{id}}">{{name}}</a>
                   </div>
                 </td>
-                <td>{{vacancy}}</td>
-                <td>{{resume}}</td>
-                <td>{{status.label}}</td>
-                <td>{{date}}</td>
-                <td>
+                <td role="cell"><span class="applicants__table-label" aria-hidden="true">Вакансия: </span>{{vacancy}}</td>
+                <td role="cell"><span class="applicants__table-label" aria-hidden="true">Резюме: </span>{{resume}}</td>
+                <td role="cell"><span class="applicants__table-label" aria-hidden="true">Статус: </span>{{status.label}}</td>
+                <td role="cell"><span class="applicants__table-label" aria-hidden="true">Дата: </span>{{date}}</td>
+                <td role="cell">
                   <button type="button" class="button button_ghost" data-preview="{{id}}">Подробнее</button>
                 </td>
               </tr>

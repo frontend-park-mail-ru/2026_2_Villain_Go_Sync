@@ -77,6 +77,22 @@ for (const role of ['seeker', 'employer']) {
   });
 }
 
+test('отклик недоступен до проверки ранее отправленной заявки', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [{ id: 9, employer_id: 4, seeker_id: 5, title: 'Frontend' }];
+  const pending = Promise.withResolvers();
+  await page.route('**/api/seeker/applications', async (route) => {
+    await pending.promise;
+    return route.fulfill({ json: { data: [{ id: 1, vacancy_id: 9 }] } });
+  });
+  try {
+    await page.goto('/vacancies/9');
+    await expect(page.getByRole('button', { name: 'Проверяем отклик…' })).toBeDisabled();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally { pending.resolve(); }
+  await expect(page.getByRole('button', { name: 'Вы уже откликнулись' })).toBeDisabled();
+});
+
 test('РК2: отправка отклика с выбранным резюме', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 9, employer_id: 4, seeker_id: 5, title: 'Frontend', company_name: 'Компания', salary_from: null, salary_to: null }];
@@ -110,6 +126,24 @@ for (const width of [320, 360, 1440]) {
 }
 
 
+test('назад из вакансии восстанавливает поисковый запрос и выдачу', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [
+    { id: 9, title: 'Разработчик', employer_id: 4 },
+    { id: 10, title: 'Тестировщик', employer_id: 4 },
+  ];
+  await page.goto('/');
+  const search = page.locator('#vacancies-query');
+  await search.fill('Разработчик');
+  await search.press('Enter');
+  await expect(page.locator('.vacancy-card')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Разработчик', exact: true }).click();
+  await expect(page).toHaveURL('/vacancies/9');
+  await page.goBack();
+  await expect(search).toHaveValue('Разработчик');
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Разработчик']);
+});
+
 test('каталог фильтрует вакансии по зарплате и сбрасывает фильтр', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [
@@ -127,6 +161,20 @@ test('каталог фильтрует вакансии по зарплате �
   await expect(page.locator('.vacancy-card')).toHaveCount(2);
   await expect(page.getByText('Избранное', { exact: true })).toHaveCount(0);
   await expect(page.locator('[data-favorite]')).toHaveCount(0);
+});
+
+test('сохранённый черновик доступен из новой вкладки того же аккаунта', async ({ page, context }) => {
+  await mockAPI(page, 'seeker');
+  await page.goto('/resumes/new');
+  await page.locator('[name=title]').fill('Резюме на завтра');
+  await page.getByRole('button', { name: 'Сохранить черновик' }).click();
+  await page.close();
+
+  const newTab = await context.newPage();
+  await mockAPI(newTab, 'seeker');
+  await newTab.goto('/resumes');
+  await newTab.getByRole('link', { name: 'Резюме на завтра', exact: true }).click();
+  await expect(newTab.locator('[name=title]')).toHaveValue('Резюме на завтра');
 });
 
 test('копия резюме восстанавливает свой черновик отдельно от нового резюме', async ({ page }) => {
@@ -285,6 +333,36 @@ test('каталог добавляет вакансии по курсору и 
   expect(requests.at(-1)).toEqual({ work_format: 'remote', city: 'каз', limit: '6' });
 });
 
+test('категории работают с API без счётчиков и серверного фильтра', async ({ page }) => {
+  await mockAPI(page, 'seeker');
+  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
+    data: [{ id: 1, name: 'Финансы' }, { id: 2, name: 'ИТ' }],
+  } }));
+  await page.route('**/api/vacancies*', (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    const items = cursor ? [{ id: 2, title: 'Аналитик', categories: ['Финансы'] }]
+      : [{ id: 1, title: 'Разработчик', categories: ['ИТ'] }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? null : 'next' } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Финансы', exact: true }).click();
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Аналитик']);
+});
+
+test('поиск по названию профессии находит вакансии по категории', async ({ page }) => {
+  await mockAPI(page, 'seeker');
+  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
+    data: [{ id: 1, name: 'Аналитика', vacancy_count: 1 }],
+  } }));
+  await page.route('**/api/vacancies*', (route) => {
+    const query = new URL(route.request().url()).searchParams.get('query');
+    const items = query ? [] : [{ id: 2, title: 'Специалист по данным', categories: ['Аналитика'] }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: null } } } });
+  });
+  await page.goto('/?query=Аналитика');
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Специалист по данным']);
+});
+
 test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
   await mockAPI(page, 'seeker');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -297,6 +375,11 @@ test('на узком экране виден один ряд популярны
   await expect(tags).toHaveText(['ИТ', 'Финансы', 'Продажи', 'Поддержка', 'Дизайн', 'Управление']);
   const rows = await tags.evaluateAll((buttons) => new Set(buttons.map((button) => button.offsetTop)).size);
   expect(rows).toBe(1);
+  await page.getByText('Все категории', { exact: true }).click();
+  const all = page.getByRole('group', { name: 'Все категории вакансий' });
+  await expect(all.getByRole('button')).toHaveCount(8);
+  await all.getByRole('button', { name: 'Маркетинг' }).click();
+  await expect(all.getByRole('button', { name: 'Маркетинг' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('категория из справочника сочетается с поиском и фильтром зарплаты', async ({ page }) => {
