@@ -98,6 +98,7 @@ export default class Router {
   #isNavigating = false;
   #restoreHistory: (() => void) | null = null;
   #approvedPop = false;
+  #focusPending = false;
 
   /**
    * @param container Элемент, в который рендерятся страницы.
@@ -171,6 +172,7 @@ export default class Router {
       const state = { [HISTORY_INDEX]: this.#historyIndex };
       if (replace) { window.history.replaceState(state, '', target); }
       else { window.history.pushState(state, '', target); }
+      this.#focusPending = true;
       this.#render();
       window.scrollTo(0, 0);
     } finally {
@@ -206,6 +208,7 @@ export default class Router {
       this.#approvedPop = false;
       this.#historyIndex = index;
       this.#isNavigating = false;
+      this.#focusPending = true;
       this.#render();
       return;
     }
@@ -287,6 +290,14 @@ export default class Router {
     return { route: this.#notFound!, params: {} };
   }
 
+  /** Передаёт фокус основной области после смены страницы. */
+  #focusPage(): void {
+    if (!this.#focusPending) { return; }
+    this.#focusPending = false;
+    this.#container.tabIndex = -1;
+    this.#container.focus({ preventScroll: true });
+  }
+
   /**
    * Рисует страницу для текущего адреса.
    */
@@ -325,6 +336,7 @@ export default class Router {
         if (version === this.#renderVersion) {
           this.#container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось загрузить страницу</h1><button type="button" class="button button_secondary">Повторить</button></section>';
           this.#container.querySelector('button')!.addEventListener('click', () => { void this.#render(); }, { once: true });
+          this.#focusPage();
         }
         return;
       } finally {
@@ -337,5 +349,6 @@ export default class Router {
     }
     this.#currentPage = new PageClass({ router: this, params });
     this.#currentPage.render(this.#container);
+    this.#focusPage();
   }
 }
