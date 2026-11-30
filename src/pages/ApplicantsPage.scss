@@ -41,7 +41,18 @@
 
     &[inert] input::placeholder { color: transparent; }
 
-    @include mobile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (max-width: 900px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+
+      input { padding-inline: 12px; }
+    }
+
+    @media (max-width: 480px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      [name='vacancy'], input { grid-column: 1 / -1; }
+    }
   }
 
   &__loading-status {
