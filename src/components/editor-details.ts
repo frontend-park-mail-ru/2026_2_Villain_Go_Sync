@@ -5,6 +5,7 @@ import { hasVisibleText } from '@hirenoon/validation';
 import type { DetailRecord } from '../api';
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+type AppendRecords = (records: DetailRecord[]) => { added: number; limited: boolean };
 const sections: Record<string, { limit: number; fields: string[][] }> = {
   experience_items: { limit: 10, fields: [
     ['company_name', 'Компания'], ['position_title', 'Должность'], ['started_on', 'Начало работы', 'date'],
@@ -21,8 +22,9 @@ const sections: Record<string, { limit: number; fields: string[][] }> = {
 /**
  * Подключает повторяемые записи. Скрытое поле хранит массив и участвует в восстановлении черновика.
  * @param group Контейнер группы.
+ * @returns Добавление записей к уже введённым в редакторе.
  */
-function mountRecords(group: HTMLElement): void {
+function mountRecords(group: HTMLElement): AppendRecords {
   const key = group.dataset.records!;
   const config = sections[key];
   const hidden = group.querySelector<HTMLInputElement>('input[type=hidden]')!;
@@ -48,12 +50,15 @@ function mountRecords(group: HTMLElement): void {
     hidden.value = JSON.stringify(records.filter((record) => Object.values(record).some(Boolean)));
     add.disabled = rows.childElementCount >= config.limit;
   };
+  const savedRecords = (): DetailRecord[] => {
+    let saved: DetailRecord[] = [];
+    try { saved = JSON.parse(hidden.value || '[]'); } catch { /* Пустой или устаревший черновик. */ }
+    return Array.isArray(saved) ? saved.filter((item) => item && typeof item === 'object') : [];
+  };
   const render = (): void => {
     rows.replaceChildren();
     add.disabled = false;
-    let saved: DetailRecord[] = [];
-    try { saved = JSON.parse(hidden.value || '[]'); } catch { /* Пустой или устаревший черновик. */ }
-    if (Array.isArray(saved)) { saved.filter((item) => item && typeof item === 'object').forEach(insert); }
+    savedRecords().forEach(insert);
   };
   hidden.addEventListener('change', render);
   render();
@@ -69,14 +74,34 @@ function mountRecords(group: HTMLElement): void {
       hidden.dispatchEvent(new Event('input', { bubbles: true }));
     }
   });
+  return (records) => {
+    const signature = (record: DetailRecord): string => JSON.stringify(config.fields.map(([name, , type]) => {
+      const value = record[name];
+      return type === 'checkbox' ? value === true : String(value ?? '').trim();
+    }));
+    const existing = new Set(savedRecords().map(signature));
+    let added = 0;
+    let limited = false;
+    for (const record of records) {
+      const key = signature(record);
+      if (existing.has(key)) { continue; }
+      if (rows.childElementCount >= config.limit) { limited = true; break; }
+      existing.add(key);
+      insert(record);
+      added++;
+    }
+    if (added) { hidden.dispatchEvent(new Event('input', { bubbles: true })); }
+    return { added, limited };
+  };
 }
 
 /**
  * Заполняет дополнительные поля актуальными данными профиля или документа.
  * @param form Форма.
  * @param model Ответ API или пустая запись.
+ * @returns Способы добавить записи в группы без перерисовки уже заполненных полей.
  */
-export function mountEditorDetails(form: HTMLFormElement, model: object): void {
+export function mountEditorDetails(form: HTMLFormElement, model: object): Map<string, AppendRecords> {
   const values = model as Record<string, unknown>;
   for (const field of form.querySelectorAll<Control>('[data-extra]')) {
     const value = values[field.name];
@@ -87,7 +112,7 @@ export function mountEditorDetails(form: HTMLFormElement, model: object): void {
     else if (field.dataset.extra === 'records') { field.value = JSON.stringify(value ?? []); }
     else if (value !== null && value !== undefined) { field.value = String(value); }
   }
-  form.querySelectorAll<HTMLElement>('[data-records]').forEach(mountRecords);
+  return new Map([...form.querySelectorAll<HTMLElement>('[data-records]')].map((group) => [group.dataset.records!, mountRecords(group)]));
 }
 
 /**

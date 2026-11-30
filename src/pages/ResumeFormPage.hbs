@@ -102,6 +102,7 @@
           </section>
           <section class="editor__panel" tabindex="-1" data-panel data-instructions="Добавьте опыт, достижения и образование." hidden>
             <h2>Опыт работы и образование</h2>
+            <button type="button" class="button button_outline resume-profile-picker__trigger" data-profile-section="career">Выбрать опыт и образование из профиля</button>
             {{> "../components/EditorRecords" group="experience_items" label="Добавить место работы"}}
             {{> "../components/EditorRecords" group="education_items" label="Добавить образование"}}
             <div class="edit-form__row">
@@ -135,6 +136,7 @@
           </section>
           <section class="editor__panel" tabindex="-1" data-panel data-instructions="Выберите навыки, добавьте информацию о себе и ссылки на портфолио." hidden>
             <h2>Навыки и информация о себе</h2>
+            <button type="button" class="button button_outline resume-profile-picker__trigger" data-profile-section="skills">Выбрать навыки и проекты из профиля</button>
             {{> "../components/EditorRecords" group="projects" label="Добавить проект"}}
             <div class="field">
               <label class="field__label" for="resume-description">О себе</label>
@@ -187,6 +189,7 @@
               <div><dt>Портфолио</dt><dd data-value="portfolio_url"></dd></div>
             </dl>
           </section>
+          <div class="resume-profile-picker" data-resume-picker hidden></div>
         </div>
         <aside class="editor__preview">
           <small>ПРЕДПРОСМОТР</small>
@@ -194,13 +197,17 @@
           <p data-value="description" data-empty=""></p>
         </aside>
       </div>
-      <div class="edit-form__actions editor__actions">
+      <div class="edit-form__actions editor__actions" data-resume-actions>
         <button type="button" class="button button_outline" data-back>← Назад</button>
         <button type="submit" class="button button_secondary edit-form__submit">{{submitLabel}}</button>
         {{#unless isEdit}}
           <button type="button" class="button button_outline" data-draft>Сохранить черновик</button>
         {{/unless}}
         <button type="button" class="button button_ghost" data-action="cancel">Отмена</button>
+      </div>
+      <div class="edit-form__actions editor__actions resume-profile-picker__actions" data-profile-actions hidden>
+        <button type="button" class="button button_outline" data-profile-back>← Назад к форме</button>
+        <button type="button" class="button button_secondary" data-profile-apply disabled>Добавить выбранное в резюме</button>
       </div>
     </form>
   </section>

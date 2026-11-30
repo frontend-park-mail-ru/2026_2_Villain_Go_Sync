@@ -1,0 +1,30 @@
+<section class="editor__panel" aria-labelledby="resume-profile-picker-title">
+  <h2 id="resume-profile-picker-title" tabindex="-1">{{title}}</h2>
+  {{#if groups.length}}
+    <p class="editor__hint">Отметьте записи, которые хотите скопировать в это резюме.</p>
+    {{#each groups}}
+      <fieldset class="resume-profile-picker__group" aria-labelledby="resume-profile-group-{{name}}">
+        <div class="resume-profile-picker__heading">
+          <strong id="resume-profile-group-{{name}}">{{title}}</strong>
+          <span class="resume-profile-picker__count" data-profile-count aria-live="polite">Выбрано 0 из {{options.length}}</span>
+        </div>
+        {{#each options}}
+          <label class="editor__checkbox resume-profile-picker__option">
+            <input type="checkbox" data-profile-group="{{../name}}" value="{{@index}}">
+            <span>{{title}}</span>
+            {{#if caption}}<small>{{caption}}</small>{{/if}}
+          </label>
+        {{/each}}
+      </fieldset>
+    {{/each}}
+  {{else}}
+    <p class="editor__hint" role="status">{{message}}</p>
+    {{#if retry}}<button type="button" class="button button_outline" data-profile-retry>Повторить</button>{{/if}}
+  {{/if}}
+</section>
+{{#if groups.length}}
+  <aside class="resume-profile-picker__notice">
+    <strong>Выбранные записи будут скопированы в резюме</strong>
+    <p>Дальнейшие изменения профиля не обновят эти записи в резюме.</p>
+  </aside>
+{{/if}}

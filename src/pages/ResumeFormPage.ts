@@ -1,9 +1,10 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
 import { mountFormSteps } from '../components/form-steps';
+import { mountResumeProfileImport } from '../components/resume-profile-import';
 import { RESUME_FIELD_LIMITS, getResumeFieldError } from '@hirenoon/validation';
 import { saveCreationDraft, restoreCreationDraft, clearCreationDraft, hasCreationDraft } from '../components/creation-draft';
 import { getRequiredProfile, showMissingProfile } from '../profile-required';
-import { ApiError, createResume, getResume, updateResume, type ResumeFields } from '../api';
+import { ApiError, createResume, getResume, updateResume, type ResumeFields, type Seeker } from '../api';
 import { setFieldError, setLoading, updateTextFields } from '../components/form';
 import { confirmAction } from '../components/Modal';
 import { hideToast, showToast } from '../components/toast';
@@ -134,8 +135,9 @@ export default class ResumeFormPage implements Page {
     if (sourceId === null || (this.#id === null && hasCreationDraft(this.#draftPath))) {
       this.#form = null;
       this.#container.innerHTML = template({ isLoading: true, heading: this.#heading });
+      let profile;
       try {
-        const profile = await getRequiredProfile('seeker', this.#abortController.signal);
+        profile = await getRequiredProfile('seeker', this.#abortController.signal);
         if (this.#abortController.signal.aborted) { return; }
         if (!profile) {
           this.#container.innerHTML = template({ profileRequired: true, profilePath: '/profile/edit?next=' + encodeURIComponent(this.#draftPath) });
@@ -148,7 +150,7 @@ export default class ResumeFormPage implements Page {
         return;
       }
       if (this.#abortController.signal.aborted) { return; }
-      this.#renderForm({ title: '', description: '', experience: '', education: '' });
+      this.#renderForm({ title: '', description: '', experience: '', education: '' }, 'first_name' in profile ? profile : undefined);
       return;
     }
 
@@ -193,8 +195,9 @@ export default class ResumeFormPage implements Page {
   /**
    * Рисует форму с заполненными полями.
    * @param resume Значения полей.
+   * @param profile Профиль, уже загруженный при открытии новой формы.
    */
-  #renderForm(resume: ResumeFields): void {
+  #renderForm(resume: ResumeFields, profile?: Seeker): void {
     this.#container.innerHTML = template({
       resume,
       heading: this.#heading,
@@ -203,12 +206,13 @@ export default class ResumeFormPage implements Page {
     });
 
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
-    mountEditorDetails(this.#form!, resume);
+    const writers = mountEditorDetails(this.#form!, resume);
     if (this.#id === null) { restoreCreationDraft(this.#draftPath, this.#form!); }
     this.#initialValues = JSON.stringify(this.#readFields());
     updateTextFields(this.#form!, RESUME_FIELD_LIMITS, getResumeFieldError);
+    const closePicker = mountResumeProfileImport(this.#form!, writers, this.#abortController.signal, profile);
     mountFormSteps(this.#form!, (field) => getResumeFieldError(field.name as keyof typeof RESUME_FIELD_LIMITS, field.value),
-      this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined);
+      this.#id === null ? { path: this.#draftPath, onSaved: () => { this.#initialValues = JSON.stringify(this.#readFields()); } } : undefined, closePicker);
   }
 
   /**
