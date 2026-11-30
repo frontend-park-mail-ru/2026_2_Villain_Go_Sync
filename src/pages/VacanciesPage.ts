@@ -31,6 +31,7 @@ export default class VacanciesPage implements Page {
   #pageRequest?: AbortController;
   #nextCursor?: string;
   #listFilters = new ListFilters();
+  #categoryNames = new Set<string>();
   #query = new URLSearchParams(location.search).get('query')?.trim() ?? '';
   #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
   #selectedCategory: string | null = null;
@@ -150,6 +151,13 @@ export default class VacanciesPage implements Page {
     if (employerId) { filters.set('employer_id', String(employerId)); }
 
     try {
+      if (this.#categoryNames.has(this.#query.toLowerCase())) {
+        const vacancies = await getVacancies({ signal, employerId });
+        if (signal.aborted) { return; }
+        this.#legacyVacancies = vacancies;
+        this.#renderLegacyList(vacancies, append);
+        return;
+      }
       const response = await getVacanciesPage(filters, { limit: PAGE_SIZE, cursor, signal });
       if (signal.aborted) { return; }
       if (Array.isArray(response)) {
@@ -199,6 +207,7 @@ export default class VacanciesPage implements Page {
     const { signal } = this.#abortController;
     const categories = await getVacancyCategories(signal).catch(() => []);
     if (signal.aborted) { return; }
+    this.#categoryNames = new Set(categories.map(({ name }) => name.toLowerCase()));
 
     const popular = categories.filter(({ vacancy_count }) => vacancy_count === undefined || vacancy_count > 0)
       .sort((a, b) => (b.vacancy_count ?? 0) - (a.vacancy_count ?? 0) || a.name.localeCompare(b.name, 'ru'))
@@ -210,6 +219,9 @@ export default class VacanciesPage implements Page {
       categories.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
       all.querySelector('.chips')!.innerHTML = categoryFiltersTemplate({ categories });
       all.hidden = false;
+    }
+    if (this.#categoryNames.has(this.#query.toLowerCase()) && !this.#legacyVacancies) {
+      void this.#load();
     }
   }
 
@@ -239,7 +251,8 @@ export default class VacanciesPage implements Page {
     const employerId = this.#companyFilter;
     const found = this.#listFilters.apply(allVacancies.filter((vacancy) =>
       (!selectedCategory || matchesCategory(vacancy, selectedCategory)) &&
-      `${vacancy.title} ${vacancy.description} ${vacancy.company_name || ''} ${vacancy.categories?.join(' ') ?? ''} ${vacancy.city ?? ''}`.toLowerCase().includes(query),
+      [vacancy.title, vacancy.description, vacancy.company_name, vacancy.city, ...(vacancy.categories ?? [])]
+        .some((value) => value?.toLowerCase().includes(query)),
     ));
     const matching = employerId ? found.filter((vacancy) => vacancy.employer_id === employerId) : found;
     const start = append ? this.#vacancies.length : 0;

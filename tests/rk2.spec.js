@@ -335,6 +335,20 @@ test('категории работают с API без счётчиков и с
   await expect(page.locator('.vacancy-card__title')).toHaveText(['Аналитик']);
 });
 
+test('поиск по названию профессии находит вакансии по категории', async ({ page }) => {
+  await mockAPI(page, 'seeker');
+  await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
+    data: [{ id: 1, name: 'Аналитика', vacancy_count: 1 }],
+  } }));
+  await page.route('**/api/vacancies*', (route) => {
+    const query = new URL(route.request().url()).searchParams.get('query');
+    const items = query ? [] : [{ id: 2, title: 'Специалист по данным', categories: ['Аналитика'] }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: null } } } });
+  });
+  await page.goto('/?query=Аналитика');
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Специалист по данным']);
+});
+
 test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
   await mockAPI(page, 'seeker');
   await page.setViewportSize({ width: 390, height: 844 });
