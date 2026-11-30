@@ -197,6 +197,36 @@ test('ошибка загрузки сохранённого фото видна
   await expect(page.locator('.profile-image img')).toHaveJSProperty('naturalWidth', 2);
 });
 
+test('большое фото отправляется как уменьшенный WebP после предпросмотра', async ({ page }) => {
+  await setup(page, 'seeker');
+  await page.goto('/profile/edit');
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 600;
+    const context = canvas.getContext('2d');
+    const pixels = context.createImageData(canvas.width, canvas.height);
+    let number = 123456789;
+    for (let index = 0; index < pixels.data.length; index++) {
+      number = (Math.imul(number, 1664525) + 1013904223) >>> 0;
+      pixels.data[index] = index % 4 === 3 ? 255 : number >>> 24;
+    }
+    context.putImageData(pixels, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const buffer = Buffer.from(base64, 'base64');
+  await page.route('**/api/me/avatar', (route) => {
+    expect(route.request().postData()).toContain('filename="image.webp"');
+    expect(route.request().postData()).toContain('Content-Type: image/webp');
+    expect(route.request().postDataBuffer().length).toBeLessThan(buffer.length / 2);
+    return route.fulfill({ status: 204 });
+  });
+  await page.locator('#profile-image').setInputFiles({ ...file, buffer });
+  await expect(page.locator('.profile-image img')).toHaveJSProperty('naturalWidth', 800);
+  await saveEditor(page);
+  await expect(page).toHaveURL('/profile');
+});
+
 test('при отказе сервера из-за размера редактор объясняет причину и сохраняет превью', async ({ page }) => {
   await setup(page, 'seeker');
   await page.route('**/api/me/avatar', (route) => route.fulfill({ status: 413, body: 'Request Entity Too Large' }));

@@ -1,7 +1,7 @@
 import { getProfileImageError } from '@hirenoon/validation';
 import { ApiError, profileImageURL, saveProfileImage, type UserRole } from '../api';
 import template from './ProfileImage.hbs';
-import { notifyProfileAvatarChange, readProfileImagePreview } from './profile-images';
+import { notifyProfileAvatarChange, prepareProfileImageUpload, readProfileImagePreview } from './profile-images';
 
 /** Изменение фотографии или логотипа в форме профиля. */
 export interface ProfileImageEditor {
@@ -113,7 +113,9 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       if (selected === undefined) { return true; }
       message.textContent = 'Сохранение изображения…';
       try {
-        savedUrl = await saveProfileImage(user, selected, signal);
+        const upload = selected ? await prepareProfileImageUpload(selected) : null;
+        if (signal.aborted) { return false; }
+        savedUrl = await saveProfileImage(user, upload, signal);
       } catch (error) {
         if (!signal.aborted) {
           if (selected && error instanceof ApiError && error.status === 413) {

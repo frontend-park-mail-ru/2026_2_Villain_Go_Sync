@@ -20,6 +20,8 @@ type ProfileAvatarChange = {
 
 const listeners = new Set<(change: ProfileAvatarChange) => void>();
 const MAX_CACHED_IMAGE_GROUPS = 48;
+const PROFILE_IMAGE_EDGE = 512;
+const LARGE_PROFILE_IMAGE_BYTES = 128 * 1024;
 const cardImages = new WeakMap<HTMLElement, Map<string, HTMLElement[]>>();
 
 /**
@@ -60,6 +62,51 @@ export async function readProfileImagePreview(file: File): Promise<string> {
   image.src = url;
   await image.decode();
   return url;
+}
+
+/**
+ * @param file PNG из поля загрузки.
+ * @returns Есть ли у PNG параметры анимации перед данными изображения.
+ */
+async function isAnimatedPNG(file: File): Promise<boolean> {
+  const data = new DataView(await file.arrayBuffer());
+  const animationControl = 0x6163544c; // acTL
+  const imageData = 0x49444154; // IDAT
+  for (let offset = 8; offset + 12 <= data.byteLength; offset += data.getUint32(offset) + 12) {
+    const type = data.getUint32(offset + 4);
+    if (type === animationControl) { return true; }
+    if (type === imageData) { break; }
+  }
+  return false;
+}
+
+/**
+ * Уменьшает тяжёлое статичное фото или логотип для загрузки в профиль.
+ * @param file Изображение, проверенное редактором.
+ * @returns Уменьшенный WebP, если браузер смог сократить размер файла, или исходный файл.
+ */
+export async function prepareProfileImageUpload(file: File): Promise<File> {
+  if (file.size <= LARGE_PROFILE_IMAGE_BYTES || file.type === 'image/webp') { return file; }
+  try {
+    if (file.type === 'image/png' && await isAnimatedPNG(file)) { return file; }
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    try {
+      const scale = Math.min(1, PROFILE_IMAGE_EDGE / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) { return file; }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    } finally {
+      image.close();
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.88));
+    if (blob?.type === 'image/webp' && blob.size < file.size) {
+      return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', { type: blob.type });
+    }
+  } catch { /* Браузер может не поддерживать перекодирование. */ }
+  return file;
 }
 
 /**
