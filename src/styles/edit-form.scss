@@ -101,7 +101,7 @@
   .field__counter { text-align: right; }
   &__preview { overflow-wrap: anywhere; }
   &__preview p { margin: 0; color: var(--color-text-muted); white-space: pre-line; }
-  &__preview [data-value] { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  &__preview [data-value], &__preview-description { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   &__preview small, &__hint { font-size: 13px; color: var(--color-text-muted); }
   &__preview_summary, &__review-panels { gap: 24px; }
   &__review-panels { display: grid; }
