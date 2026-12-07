@@ -11,6 +11,13 @@ import resultsTemplate from './VacanciesResults.hbs';
 
 const PAGE_SIZE = 6;
 const POPULAR_CATEGORY_LIMIT = 6;
+const SUGGESTION_LIMIT = 4;
+const SUGGESTION_DELAY = 200;
+
+interface SearchSuggestion {
+  name: string;
+  kind: 'Вакансия' | 'Компания' | 'Категория';
+}
 
 /**
  * @param vacancy Проверяемая вакансия.
@@ -34,11 +41,17 @@ export default class VacanciesPage implements Page {
   #usedCursors = new Set<string>();
   #savedFilters = history.state?.catalogFilters as { values: string; category: string | null } | undefined;
   #listFilters = new ListFilters(this.#savedFilters?.values);
-  #categoryNames = new Set<string>();
+  #categoryNames = new Map<string, string>();
   #query = new URLSearchParams(location.search).get('query')?.trim() ?? '';
   #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
   #selectedCategory = new URLSearchParams(location.search).get('category')?.trim().toLowerCase() || this.#savedFilters?.category || null;
   #input!: HTMLInputElement;
+  #options!: HTMLUListElement;
+  #suggestionRequest?: AbortController;
+  #suggestionTimer?: number;
+  #suggestionVacancies: Vacancy[] = [];
+  #suggestions: SearchSuggestion[] = [];
+  #activeSuggestion = -1;
   #categories!: HTMLElement;
   #results!: HTMLElement;
   #more!: HTMLElement;
@@ -56,6 +69,7 @@ export default class VacanciesPage implements Page {
 
     this.#input = container.querySelector<HTMLInputElement>('#vacancies-query')!;
     this.#input.value = this.#query;
+    this.#options = container.querySelector<HTMLUListElement>('#vacancies-suggestions')!;
     this.#categories = container.querySelector<HTMLElement>('[data-catalog-categories]')!;
     this.#results = container.querySelector<HTMLElement>('.vacancies__results')!;
     this.#more = container.querySelector<HTMLElement>('.vacancies__more')!;
@@ -64,8 +78,17 @@ export default class VacanciesPage implements Page {
     this.#offlineStatus = container.querySelector<HTMLElement>('[data-offline-vacancies]')!;
     this.#moreButton.addEventListener('click', () => this.#load(true));
 
+    this.#input.addEventListener('input', () => this.#queueSuggestions());
+    this.#input.addEventListener('keydown', (event) => this.#handleSuggestionKey(event));
+    this.#input.addEventListener('blur', () => this.#closeSuggestions());
+    this.#options.addEventListener('mousedown', (event) => event.preventDefault());
+    this.#options.addEventListener('click', (event) => {
+      const option = (event.target as Element).closest<HTMLElement>('[data-suggestion]');
+      if (option) { this.#applySuggestion(Number(option.dataset.suggestion)); }
+    });
     container.querySelector('.vacancies__search')!.addEventListener('submit', (event) => {
       event.preventDefault();
+      this.#closeSuggestions();
       this.#setQuery(this.#input.value);
       this.#load();
     });
@@ -110,6 +133,133 @@ export default class VacanciesPage implements Page {
   destroy(): void {
     this.#abortController.abort();
     this.#pageRequest?.abort();
+    this.#closeSuggestions();
+  }
+
+  /** Перезапускает подсказки для введённого текста с задержкой между запросами. */
+  #queueSuggestions(): void {
+    this.#closeSuggestions();
+    const query = this.#input.value.trim();
+    if (query.length < 2) { return; }
+    this.#suggestionRequest = new AbortController();
+    const { signal } = this.#suggestionRequest;
+    this.#renderSuggestions();
+    this.#suggestionTimer = window.setTimeout(() => { void this.#loadSuggestions(query, signal); }, SUGGESTION_DELAY);
+  }
+
+  /**
+   * Получает названия вакансий и компаний из отдельного запроса к каталогу.
+   * @param query Введённый текст.
+   * @param signal Сигнал отмены устаревшего запроса.
+   */
+  async #loadSuggestions(query: string, signal: AbortSignal): Promise<void> {
+    const filters = this.#listFilters.params;
+    filters.set('query', query);
+    if (this.#selectedCategory) { filters.set('category', this.#selectedCategory); }
+    const employerId = this.#companyFilter;
+    if (employerId) { filters.set('employer_id', String(employerId)); }
+    const result = await getVacanciesPage(filters, { limit: 24, signal }).catch(() => null);
+    if (signal.aborted || !result) { return; }
+    this.#suggestionVacancies = (Array.isArray(result) ? result : result.items).filter((vacancy) =>
+      (!employerId || vacancy.employer_id === employerId) &&
+      (!this.#selectedCategory || matchesCategory(vacancy, this.#selectedCategory)),
+    );
+    this.#renderSuggestions();
+  }
+
+  /** Рисует общий список подсказок и сохраняет текущий выбор при получении нового ответа. */
+  #renderSuggestions(): void {
+    const query = this.#input.value.trim().toLowerCase();
+    const active = this.#suggestions[this.#activeSuggestion];
+    const groups: [SearchSuggestion['kind'], Iterable<string | undefined>][] = [
+      ['Вакансия', this.#suggestionVacancies.map(({ title }) => title)],
+      ['Компания', this.#suggestionVacancies.map(({ company_name }) => company_name)],
+      ['Категория', this.#categoryNames.values()],
+    ];
+    this.#suggestions = groups.flatMap(([kind, names]) => {
+      const matches = new Map<string, SearchSuggestion>();
+      for (const name of names) {
+        const key = name?.toLowerCase();
+        if (!name || !key?.includes(query) || matches.has(key)) { continue; }
+        matches.set(key, { name, kind });
+        if (matches.size === SUGGESTION_LIMIT) { break; }
+      }
+      return [...matches.values()];
+    });
+    this.#options.replaceChildren(...this.#suggestions.map(({ name, kind }, index) => {
+      const option = document.createElement('li');
+      option.id = `vacancy-suggestion-${index}`;
+      option.dataset.suggestion = String(index);
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      const label = document.createElement('span');
+      label.textContent = name;
+      const description = document.createElement('small');
+      description.textContent = kind;
+      option.append(label, description);
+      return option;
+    }));
+    this.#options.hidden = !this.#suggestions.length;
+    this.#input.setAttribute('aria-expanded', String(!this.#options.hidden));
+    this.#activeSuggestion = -1;
+    this.#highlightSuggestion(this.#suggestions.findIndex(({ name, kind }) => name === active?.name && kind === active.kind));
+  }
+
+  /** @param index Индекс подсказки или -1, если выбор снят. */
+  #highlightSuggestion(index: number): void {
+    this.#options.children[this.#activeSuggestion]?.setAttribute('aria-selected', 'false');
+    this.#activeSuggestion = index;
+    const option = this.#options.children[index];
+    if (option) {
+      option.setAttribute('aria-selected', 'true');
+      this.#input.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    } else {
+      this.#input.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  /** @param event Клавиша в поле поиска. */
+  #handleSuggestionKey(event: KeyboardEvent): void {
+    if (event.isComposing || !this.#suggestionRequest) { return; }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.#closeSuggestions();
+    } else if (event.key === 'Enter' && this.#activeSuggestion >= 0) {
+      event.preventDefault();
+      this.#applySuggestion(this.#activeSuggestion);
+    } else if (this.#suggestions.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      const count = this.#suggestions.length;
+      const next = event.key === 'ArrowDown' ? (this.#activeSuggestion + 1) % count : (Math.max(0, this.#activeSuggestion) + count - 1) % count;
+      this.#highlightSuggestion(next);
+    }
+  }
+
+  /** @param index Индекс выбранной подсказки. */
+  #applySuggestion(index: number): void {
+    const suggestion = this.#suggestions[index];
+    this.#closeSuggestions();
+    if (suggestion.kind === 'Категория') {
+      this.#setQuery('');
+      this.#selectCategory(suggestion.name.toLowerCase());
+    } else {
+      this.#setQuery(suggestion.name);
+      this.#load();
+    }
+  }
+
+  /** Закрывает список и отменяет запросы, которые больше не нужны. */
+  #closeSuggestions(): void {
+    window.clearTimeout(this.#suggestionTimer);
+    this.#suggestionRequest?.abort();
+    this.#suggestionRequest = undefined;
+    this.#suggestionVacancies = [];
+    this.#suggestions = [];
+    this.#options.replaceChildren();
+    this.#options.hidden = true;
+    this.#input.setAttribute('aria-expanded', 'false');
+    this.#highlightSuggestion(-1);
   }
 
   /** @param query Поисковый запрос для адреса и выдачи. */
@@ -246,7 +396,8 @@ export default class VacanciesPage implements Page {
     const { signal } = this.#abortController;
     const categories = await getVacancyCategories(signal).catch(() => []);
     if (signal.aborted) { return; }
-    this.#categoryNames = new Set(categories.map(({ name }) => name.toLowerCase()));
+    this.#categoryNames = new Map(categories.map(({ name }) => [name.toLowerCase(), name]));
+    if (this.#suggestionRequest) { this.#renderSuggestions(); }
 
     const popular = categories.filter(({ vacancy_count }) => vacancy_count === undefined || vacancy_count > 0)
       .sort((a, b) => (b.vacancy_count ?? 0) - (a.vacancy_count ?? 0) || a.name.localeCompare(b.name, 'ru'))

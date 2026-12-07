@@ -34,8 +34,36 @@
   }
 
   &__search-field {
+    position: relative;
     flex: 1;
     min-width: 0;
+  }
+
+  &__suggestions {
+    position: absolute;
+    z-index: 3;
+    inset: calc(100% + 4px) 0 auto;
+    max-height: min(320px, 42vh);
+    overflow: auto;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    list-style: none;
+    box-shadow: 0 8px 20px rgb(45 35 36 / 12%);
+
+    > li {
+      display: grid;
+      gap: 2px;
+      padding: 8px 12px;
+      border-radius: var(--radius-small);
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+
+    > li:hover, > li[aria-selected='true'] { background: var(--color-accent-soft); }
+    small { color: var(--color-text-muted); }
   }
 
   &__search-button {
