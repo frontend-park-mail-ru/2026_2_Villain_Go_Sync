@@ -42,6 +42,7 @@
             type="password"
             placeholder="Введите пароль"
             autocomplete="new-password"
+            aria-describedby="register-password-hint register-password-error"
           />
           <button
             class="field__toggle"
@@ -51,7 +52,8 @@
             aria-pressed="false"
           ></button>
         </div>
-        <p class="field__message">8–72 символа, латинские A–Z, a–z и цифра</p>
+        <p class="field__hint" id="register-password-hint">8–72 символа, хотя бы одна заглавная и одна строчная латинская буква и одна цифра</p>
+        <p class="field__message" id="register-password-error" aria-live="polite"></p>
       </div>
 
       <button class="button" type="submit">Создать аккаунт</button>

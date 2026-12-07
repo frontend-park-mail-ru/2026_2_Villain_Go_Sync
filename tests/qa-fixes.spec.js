@@ -265,6 +265,26 @@ test('переключатель пароля сообщает актуальн�
   await expect(page.locator('[name=password]')).toHaveAttribute('type', 'password');
 });
 
+test('требования к паролю остаются видимыми при ошибке регистрации', async ({ page }) => {
+  const state = await fixture(page, null);
+  await page.goto('/register');
+  await page.locator('label[for=register-role-seeker]').click();
+  await page.locator('[name=email]').fill('qa@example.com');
+  const password = page.getByLabel('Пароль', { exact: true });
+  await password.fill('password123');
+  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  const requirements = page.getByText(/^8–72 символа/);
+  const error = page.getByText('Пароль не соответствует требованиям');
+  await expect(error).toBeVisible();
+  await expect(requirements).toBeVisible();
+  await expect(password).toHaveAccessibleDescription(/8–72 символа.*Пароль не соответствует требованиям/);
+  expect(state.requests.some(({ method, path }) => method === 'POST' && path.endsWith('/register'))).toBe(false);
+
+  await password.fill('Password123');
+  await expect(error).toBeHidden();
+  await expect(requirements).toBeVisible();
+});
+
 test('ошибка ушедшей регистрации не появляется на главной', async ({ page }) => {
   const state = await fixture(page, null);
   state.delay = 300;

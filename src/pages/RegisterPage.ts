@@ -76,7 +76,7 @@ export default class RegisterPage implements Page {
     const emailError = getEmailError(email.value.trim());
     const passwordError = getPasswordError(password.value);
 
-    // Ошибка пароля показывается под полем вместо подсказки, остальные — во всплывающем уведомлении.
+    // Ошибка пароля показывается рядом с требованиями, остальные — во всплывающем уведомлении.
     setFieldInvalid(email, Boolean(emailError));
     setFieldError(password, passwordError);
 
