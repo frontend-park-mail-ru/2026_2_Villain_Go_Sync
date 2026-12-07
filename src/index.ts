@@ -93,7 +93,7 @@ async function startApplication(): Promise<void> {
     }
   }
 
-  new Header().render(document.getElementById('header')!);
+  new Header().render(document.getElementById('header')!, sessionRestoring);
 
   const router = new Router(document.getElementById('page')!, { appName: APP_NAME });
 

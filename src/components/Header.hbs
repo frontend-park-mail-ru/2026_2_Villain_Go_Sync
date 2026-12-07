@@ -1,4 +1,4 @@
-<div class="header{{#unless isAuthorized}} header_guest{{/unless}}">
+<div class="header{{#if isGuest}} header_guest{{/if}}">
   <a class="header__logo" href="/">
     <img class="header__logo-icon" src="/images/logo.svg" alt="" width="50" height="48" />
     {{appName}}
@@ -9,7 +9,7 @@
       {{else}}<span class="header__link" aria-disabled="true" title="Раздел пока недоступен">{{title}}</span>{{/if}}
     {{/each}}
   </nav>
-  <div class="header__actions">
+  <div class="header__actions"{{#if isRestoring}} aria-busy="true"{{/if}}>
     {{#if isAuthorized}}
       <span class="header__bell" role="img" aria-label="Уведомления" title="Уведомления пока недоступны"><img src="/images/bell.svg" alt=""></span>
       <div class="header__profile">
@@ -25,7 +25,7 @@
           <button class="button button_ghost header__menu-item header__logout" type="button">Выйти</button>
         </div>
       </div>
-    {{else}}
+    {{else if isGuest}}
       <a class="button button_ghost header__login" href="/login">Войти</a>
       <a class="button header__register" href="/register">Зарегистрироваться</a>
     {{/if}}

@@ -1,6 +1,50 @@
 import { saveEditor } from './editor-steps.js';
 import { test, expect } from '@playwright/test';
 
+for (const role of ['seeker', 'employer', null]) {
+  test(`F5 показывает действия шапки только после проверки сессии: ${role ?? 'гость'}`, async ({ page }) => {
+    const pending = Promise.withResolvers();
+    let reloading = false;
+    await page.route('**/api/**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/me') {
+        if (reloading) { await pending.promise; }
+        return role ? route.fulfill({ json: { data: { id: 5, role } } }) : route.fulfill({ status: 401 });
+      }
+      if (pathname === '/api/refresh') { return route.fulfill({ status: 401 }); }
+      return route.fulfill({ json: { data: [] } });
+    });
+
+    const header = page.locator('#header');
+    const profile = header.getByRole('button', { name: 'Меню профиля' });
+    const register = header.getByRole('link', { name: 'Зарегистрироваться' });
+    const login = header.getByRole('link', { name: 'Войти', exact: true });
+    await page.goto('/');
+    await expect(role ? profile : login).toBeVisible();
+
+    reloading = true;
+    try {
+      await page.reload();
+      await expect(header.getByRole('link', { name: 'Вакансии' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Вакансии', exact: true })).toBeVisible();
+      await expect(login).toHaveCount(0);
+      await expect(register).toHaveCount(0);
+      await expect(profile).toHaveCount(0);
+      await page.getByRole('combobox', { name: 'Поиск вакансий' }).fill('Go');
+    } finally { pending.resolve(); }
+
+    if (role) {
+      await expect(profile).toBeVisible();
+      await expect(login).toHaveCount(0);
+      await expect(register).toHaveCount(0);
+    } else {
+      await expect(login).toBeVisible();
+      await expect(register).toBeVisible();
+    }
+    await expect(page.getByRole('combobox', { name: 'Поиск вакансий' })).toHaveValue('Go');
+  });
+}
+
 test('вход по кнопке отклика возвращает к той же вакансии', async ({ page }) => {
   let signedIn = false;
   await page.route('**/api/**', (route) => {
