@@ -14,7 +14,7 @@
     {{#if tags.length}}
       <div class="vacancy-card__tags">
         {{#each tags}}
-          <span class="chip">{{this}}</span>
+          <button class="chip" type="button" data-card-category="{{this}}">{{this}}</button>
         {{/each}}
       </div>
     {{/if}}

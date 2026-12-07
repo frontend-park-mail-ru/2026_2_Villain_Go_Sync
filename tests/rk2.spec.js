@@ -363,6 +363,25 @@ test('поиск по названию профессии находит вак�
   await expect(page.locator('.vacancy-card__title')).toHaveText(['Специалист по данным']);
 });
 
+test('тег в карточке и на странице вакансии открывает выдачу по категории', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [
+    { id: 1, title: 'Разработчик', categories: ['Разработка'] },
+    { id: 2, title: 'Менеджер', categories: ['Управление'] },
+    { id: 3, title: 'Инженер', categories: ['Разработка'] },
+  ];
+  await page.goto('/');
+  await page.locator('.vacancy-card').first().getByRole('button', { name: 'Разработка' }).click();
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Разработчик', 'Инженер']);
+  expect(new URL(page.url()).searchParams.get('category')).toBe('разработка');
+
+  await page.getByRole('link', { name: 'Разработчик', exact: true }).click();
+  await page.getByRole('link', { name: 'Разработка', exact: true }).click();
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Разработчик', 'Инженер']);
+  await page.reload();
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Разработчик', 'Инженер']);
+});
+
 test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
   await mockAPI(page, 'seeker');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -441,7 +460,8 @@ test('при ошибке справочника каталог загружае
   await expect(page.getByRole('button', { name: 'Повторить загрузку категорий' })).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Финансы' })).toBeVisible();
+  const categories = page.getByRole('group', { name: 'Категории вакансий' });
+  await expect(categories.getByRole('button', { name: 'Финансы' })).toBeVisible();
 });
 
 for (const [role, resource, listPath, published] of [

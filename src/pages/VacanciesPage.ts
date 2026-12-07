@@ -37,7 +37,7 @@ export default class VacanciesPage implements Page {
   #categoryNames = new Set<string>();
   #query = new URLSearchParams(location.search).get('query')?.trim() ?? '';
   #employerId = Number(new URLSearchParams(location.search).get('employer_id'));
-  #selectedCategory = this.#savedFilters?.category ?? null;
+  #selectedCategory = new URLSearchParams(location.search).get('category')?.trim().toLowerCase() || this.#savedFilters?.category || null;
   #input!: HTMLInputElement;
   #categories!: HTMLElement;
   #results!: HTMLElement;
@@ -79,7 +79,14 @@ export default class VacanciesPage implements Page {
     });
 
     this.#results.addEventListener('click', (event) => {
-      const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
+      const target = event.target as Element;
+      const category = target.closest<HTMLButtonElement>('[data-card-category]')?.dataset.cardCategory?.toLowerCase();
+      if (category) {
+        this.#selectCategory(category);
+        this.#input.focus();
+        return;
+      }
+      const action = target.closest<HTMLElement>('[data-action]')?.dataset.action;
       if (action === 'reset') {
         this.#listFilters.reset();
         this.#setQuery('');
@@ -271,10 +278,13 @@ export default class VacanciesPage implements Page {
 
   /** Сохраняет настройки для возврата к этой записи истории. */
   #saveFilters(): void {
+    const url = new URL(location.href);
+    if (this.#selectedCategory) { url.searchParams.set('category', this.#selectedCategory); }
+    else { url.searchParams.delete('category'); }
     history.replaceState({
       ...history.state,
       catalogFilters: { category: this.#selectedCategory, values: this.#listFilters.params.toString() },
-    }, '');
+    }, '', url);
   }
 
   /** Отмечает выбранную категорию в обоих списках. */

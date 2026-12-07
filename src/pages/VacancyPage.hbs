@@ -53,7 +53,7 @@
           <p class="detail__salary">{{salary}}</p>
           {{#if conditions}}<p class="detail__subtitle">{{conditions}}</p>{{/if}}
           {{#if level}}<p class="detail__subtitle">Опыт: {{level}}</p>{{/if}}
-          {{#if vacancy.categories}}<div class="chips">{{#each vacancy.categories}}<span class="chip">{{this}}</span>{{/each}}</div>{{/if}}
+          {{#if categories}}<div class="chips">{{#each categories}}<a class="chip" href="{{href}}">{{name}}</a>{{/each}}</div>{{/if}}
         </article>
         <section class="detail__card">
           <h2 class="detail__section-title">О вакансии</h2>
