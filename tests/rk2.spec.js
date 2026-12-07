@@ -425,6 +425,25 @@ test('поиск предлагает вакансии, компании и ка
   await expect(titles).toHaveText(['Разработчик интерфейсов', 'Инженер']);
 });
 
+test('очистка поля поиска сразу обновляет выдачу с выбранной категорией', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [
+    { id: 1, title: 'Аналитик', categories: ['Финансы'] },
+    { id: 2, title: 'Бухгалтер', categories: ['Финансы'] },
+    { id: 3, title: 'Инженер', categories: ['Разработка'] },
+  ];
+  const params = new URLSearchParams({ query: 'аналитик', category: 'финансы' });
+  await page.goto(`/?${params}`);
+  const titles = page.locator('.vacancy-card__title');
+  await expect(titles).toHaveText(['Аналитик']);
+
+  await page.getByRole('combobox', { name: 'Поиск вакансий' }).fill('');
+  await expect(titles).toHaveText(['Аналитик', 'Бухгалтер']);
+  const { searchParams } = new URL(page.url());
+  expect(searchParams.has('query')).toBe(false);
+  expect(searchParams.get('category')).toBe('финансы');
+});
+
 test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
   await mockAPI(page, 'seeker');
   await page.setViewportSize({ width: 390, height: 844 });

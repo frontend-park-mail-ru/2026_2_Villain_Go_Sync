@@ -78,7 +78,14 @@ export default class VacanciesPage implements Page {
     this.#offlineStatus = container.querySelector<HTMLElement>('[data-offline-vacancies]')!;
     this.#moreButton.addEventListener('click', () => this.#load(true));
 
-    this.#input.addEventListener('input', () => this.#queueSuggestions());
+    const searchForm = container.querySelector<HTMLFormElement>('.vacancies__search')!;
+    this.#input.addEventListener('input', () => {
+      if (!this.#input.value && this.#query) {
+        searchForm.requestSubmit();
+      } else {
+        this.#queueSuggestions();
+      }
+    });
     this.#input.addEventListener('keydown', (event) => this.#handleSuggestionKey(event));
     this.#input.addEventListener('blur', () => this.#closeSuggestions());
     this.#options.addEventListener('mousedown', (event) => event.preventDefault());
@@ -86,7 +93,7 @@ export default class VacanciesPage implements Page {
       const option = (event.target as Element).closest<HTMLElement>('[data-suggestion]');
       if (option) { this.#applySuggestion(Number(option.dataset.suggestion)); }
     });
-    container.querySelector('.vacancies__search')!.addEventListener('submit', (event) => {
+    searchForm.addEventListener('submit', (event) => {
       event.preventDefault();
       this.#closeSuggestions();
       this.#setQuery(this.#input.value);
