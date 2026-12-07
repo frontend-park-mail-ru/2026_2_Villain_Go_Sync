@@ -17,7 +17,7 @@
       <h2 class="empty-state__title">Не удалось загрузить профиль</h2>
       <p class="empty-state__text">{{error}}</p>
       {{#if canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{/if}}
@@ -270,7 +270,7 @@
         {{#unless isCompany}}
           <button type="button" class="button button_outline" data-back>← Назад</button>
         {{/unless}}
-        <button type="submit" class="button button_secondary edit-form__submit">{{#if isCompany}}Сохранить компанию{{else}}Сохранить профиль{{/if}}</button>
+        <button type="submit" class="button edit-form__submit">{{#if isCompany}}Сохранить компанию{{else}}Сохранить профиль{{/if}}</button>
         <button type="button" class="button button_ghost" data-action="cancel">Отмена</button>
       </div>
     </form>

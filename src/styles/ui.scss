@@ -12,36 +12,21 @@
   font-weight: 500;
   white-space: nowrap;
   color: var(--color-text-on-color);
-  background: var(--color-primary);
+  background: var(--color-accent);
   cursor: pointer;
 
   &:hover {
     text-decoration: none;
-    background: var(--color-primary-hover);
+    background: var(--color-accent-hover);
   }
 
   &_loading {
     pointer-events: none;
   }
 
-  &:disabled,
-  &:disabled:hover {
-    color: var(--color-text-disabled);
-    background: var(--color-border);
-    cursor: default;
-  }
-
-  &_secondary {
-    background: var(--color-accent);
-
-    &:hover {
-      background: var(--color-accent-hover);
-    }
-  }
-
   &_ghost {
     color: var(--color-text);
-    background: var(--color-surface);
+    background: transparent;
 
     &:hover {
       background: var(--color-surface-hover);
@@ -49,19 +34,27 @@
   }
 
   &_outline {
-    border: 1px solid var(--color-text);
-    color: var(--color-text);
-    background: var(--color-surface);
+    border: 1px solid currentColor;
+    color: var(--color-accent);
+    background: transparent;
 
     &:hover {
-      background: var(--color-surface-hover);
+      background: var(--color-accent-soft);
     }
 
     &_danger {
-      border-color: currentColor;
       color: var(--color-primary);
-      font-weight: 600;
+
+      &:hover { background: var(--color-surface-hover); }
     }
+  }
+
+  &:disabled,
+  &:disabled:hover {
+    color: var(--color-text-disabled);
+    border-color: var(--color-border);
+    background: var(--color-border);
+    cursor: default;
   }
 
   &_icon {

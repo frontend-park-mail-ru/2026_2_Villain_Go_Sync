@@ -3,14 +3,14 @@
 {{else if error}}
   <div class="empty-state" role="alert">
     <h2 class="empty-state__title">Не удалось загрузить отклики</h2>
-    <button class="button button_secondary" type="button" data-action="retry">Повторить</button>
+    <button class="button" type="button" data-action="retry">Повторить</button>
   </div>
 {{else if empty}}
   <div class="empty-state my-applications__empty">
     <span class="my-applications__empty-icon" aria-hidden="true"><span>✉️</span></span>
     <h2 class="empty-state__title">Вы ещё не откликались на вакансии</h2>
     <p class="empty-state__text">Найдите подходящую вакансию и отправьте резюме. Здесь появится ваш отклик, его статус и история рассмотрения.</p>
-    <a class="button button_secondary my-applications__empty-link" href="/">Найти вакансии</a>
+    <a class="button my-applications__empty-link" href="/">Найти вакансии</a>
   </div>
 {{else}}
   <div class="my-applications__result-heading">

@@ -86,7 +86,7 @@ async function startApplication(): Promise<void> {
     } catch {
       if (!isAuth) {
         const container = document.getElementById('page')!;
-        container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button button_secondary" type="button" data-session-retry>Повторить</button></section>';
+        container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button" type="button" data-session-retry>Повторить</button></section>';
         container.querySelector('button')!.addEventListener('click', () => { void startApplication(); }, { once: true });
         return;
       }

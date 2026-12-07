@@ -3,7 +3,7 @@
     <div class="empty-state">
       <h1 class="empty-state__title">Сначала заполните профиль</h1>
       <p class="empty-state__text">Для создания вакансии нужна информация о компании.</p>
-      <a class="button button_secondary" href="{{profilePath}}">Заполнить профиль</a>
+      <a class="button" href="{{profilePath}}">Заполнить профиль</a>
     </div>
   </section>
 {{else if isLoading}}
@@ -24,11 +24,11 @@
       <h1 class="empty-state__title">{{error.title}}</h1>
       <p class="empty-state__text">{{error.text}}</p>
       {{#if error.canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{else}}
-        <a class="button button_secondary empty-state__button" href="/my/vacancies">К моим вакансиям</a>
+        <a class="button empty-state__button" href="/my/vacancies">К моим вакансиям</a>
       {{/if}}
     </div>
   </section>
@@ -248,7 +248,7 @@
       </div>
       <div class="edit-form__actions editor__actions">
         <button type="button" class="button button_outline" data-back>← Назад</button>
-        <button type="submit" class="button button_secondary edit-form__submit">{{submitLabel}}</button>
+        <button type="submit" class="button edit-form__submit">{{submitLabel}}</button>
         {{#unless isEdit}}
           <button type="button" class="button button_outline" data-draft>Сохранить черновик</button>
         {{/unless}}
