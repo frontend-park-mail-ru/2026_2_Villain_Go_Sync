@@ -316,7 +316,7 @@ test('каталог добавляет вакансии по курсору и 
   const firstTitle = await titles.first().elementHandle();
   expect(requests).toEqual([{ limit: '6' }]);
   await more.click();
-  await expect(page.getByText('Не удалось загрузить ещё вакансии.')).toBeVisible();
+  await expect(page.getByText('Не удалось загрузить ещё вакансии')).toBeVisible();
   await expect(titles).toHaveText(['Инженер']);
   await more.click();
   await expect(titles).toHaveText(['Инженер', 'Аналитик']);

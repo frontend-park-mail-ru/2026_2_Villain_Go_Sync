@@ -113,7 +113,7 @@ test('на телефоне отклики сгруппированы по од�
   await expect(stage).toHaveValue('new');
   await expect(page.locator('.pipeline')).toHaveCount(1);
   await stage.selectOption('interview');
-  await expect(page.getByText('На этом этапе пока нет откликов.')).toBeVisible();
+  await expect(page.getByText('На этом этапе пока нет откликов')).toBeVisible();
   await stage.selectOption('new');
 
   await page.getByRole('button', { name: 'Изменить этап' }).click();

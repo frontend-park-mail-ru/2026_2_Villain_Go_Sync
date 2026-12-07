@@ -183,7 +183,7 @@ export default class MyVacanciesPage implements Page {
 
     const isConfirmed = await confirmAction({
       title: typeof idOrDraftPath === 'string' ? 'Удалить черновик?' : 'Удалить вакансию?',
-      text: 'Восстановить её после удаления не получится.',
+      text: 'Восстановить её после удаления не получится',
       confirmLabel: 'Удалить',
       cancelLabel: 'Отмена',
     });

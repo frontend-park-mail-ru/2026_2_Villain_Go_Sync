@@ -147,7 +147,7 @@ export default class ResumesPage implements Page {
 
     const isConfirmed = await confirmAction({
       title: typeof idOrDraftPath === 'string' ? 'Удалить черновик?' : 'Удалить резюме?',
-      text: 'Восстановить его после удаления не получится.',
+      text: 'Восстановить его после удаления не получится',
       confirmLabel: 'Удалить',
       cancelLabel: 'Отмена',
     });

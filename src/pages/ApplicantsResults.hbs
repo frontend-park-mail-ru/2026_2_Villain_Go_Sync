@@ -35,7 +35,7 @@
               {{#each cards}}
                 {{> "../components/ApplicantCard" changeStage=true}}
               {{else}}
-                <p class="pipeline__empty">На этом этапе пока нет откликов.</p>
+                <p class="pipeline__empty">На этом этапе пока нет откликов</p>
               {{/each}}
             {{else}}
               {{#each cards}}
@@ -115,7 +115,7 @@
 {{else if hasQuery}}
   <div class="empty-state">
     <h2 class="empty-state__title">По вашему запросу ничего не найдено</h2>
-    <p class="empty-state__text">Попробуйте изменить запрос.</p>
+    <p class="empty-state__text">Попробуйте изменить запрос</p>
     <button class="button empty-state__button" type="button" data-action="reset">
       Сбросить поиск
     </button>
@@ -123,6 +123,6 @@
 {{else}}
   <div class="empty-state applicants__empty">
     <h2 class="empty-state__title">Пока нет откликов</h2>
-    <p class="empty-state__text">Когда соискатели откликнутся на ваши вакансии, они появятся здесь.</p>
+    <p class="empty-state__text">Когда соискатели откликнутся на ваши вакансии, они появятся здесь</p>
   </div>
 {{/if}}

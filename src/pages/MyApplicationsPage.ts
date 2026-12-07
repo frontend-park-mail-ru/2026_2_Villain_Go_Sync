@@ -155,8 +155,8 @@ export default class MyApplicationsPage implements Page {
     const empty = !filtered && count === 0;
     this.#filters.hidden = empty;
     this.#description.textContent = empty
-      ? 'Здесь будут храниться отклики и изменения их статусов.'
-      : 'Отслеживайте этапы рассмотрения заявок в одном месте.';
+      ? 'Здесь будут храниться отклики и изменения их статусов'
+      : 'Отслеживайте этапы рассмотрения заявок в одном месте';
     this.#content.innerHTML = resultsTemplate({
       empty,
       countLabel: `${count} ${countLabels[plural.select(count)]}`,

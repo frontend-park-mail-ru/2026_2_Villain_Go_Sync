@@ -212,7 +212,7 @@ export default class VacancyPage implements Page {
 
     const isConfirmed = await confirmAction({
       title: 'Удалить вакансию?',
-      text: 'Восстановить её после удаления не получится.',
+      text: 'Восстановить её после удаления не получится',
       confirmLabel: 'Удалить',
       cancelLabel: 'Отмена',
     });

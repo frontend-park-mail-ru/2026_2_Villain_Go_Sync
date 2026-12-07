@@ -95,7 +95,7 @@ export default class LoginPage implements Page {
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) { this.#awaitingSession = false; }
       if (!this.#isDestroyed) {
-        showToast(this.#awaitingSession ? 'Не удалось подтвердить вход. Повторите проверку сессии.' : (error as Error).message, 'error');
+        showToast(this.#awaitingSession ? 'Не удалось подтвердить вход. Повторите проверку сессии' : (error as Error).message, 'error');
       }
       return;
     } finally {

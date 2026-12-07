@@ -363,10 +363,10 @@ export default class VacancyFormPage implements Page {
     options.closest('fieldset')!.setAttribute('aria-invalid', String(exceeds && !hidden.disabled));
     if (exceeds) {
       hint.textContent = hidden.disabled
-        ? `Текущий лимит — ${limit}. Сохранённые направления можно оставить.`
-        : `Выбрано ${selected}. Сократите число направлений до ${limit}.`;
+        ? `Текущий лимит — ${limit}. Сохранённые направления можно оставить`
+        : `Выбрано ${selected}. Сократите число направлений до ${limit}`;
     } else {
-      hint.textContent = `Выбрано ${selected} из ${limit}.`;
+      hint.textContent = `Выбрано ${selected} из ${limit}`;
     }
   }
 
@@ -497,7 +497,7 @@ export default class VacancyFormPage implements Page {
     if (this.#form !== null && this.#snapshot() !== this.#initialValues) {
       const isConfirmed = await confirmAction({
         title: 'Отменить изменения?',
-        text: 'Несохранённые изменения будут потеряны.',
+        text: 'Несохранённые изменения будут потеряны',
         confirmLabel: 'Отменить',
         cancelLabel: 'Остаться',
       });

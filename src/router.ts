@@ -187,7 +187,7 @@ export default class Router {
   async #confirmLeave(): Promise<boolean> {
     const page = this.#currentPage;
     if (!page?.hasUnsavedChanges?.()) { return true; }
-    const confirmed = await confirmAction({ title: 'Отменить изменения?', text: 'Несохранённые изменения будут потеряны.', confirmLabel: 'Отменить', cancelLabel: 'Остаться' });
+    const confirmed = await confirmAction({ title: 'Отменить изменения?', text: 'Несохранённые изменения будут потеряны', confirmLabel: 'Отменить', cancelLabel: 'Остаться' });
     return confirmed && page === this.#currentPage;
   }
 

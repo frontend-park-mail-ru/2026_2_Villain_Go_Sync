@@ -14,7 +14,7 @@ export function parseConfigJSON(text: string): JsonValue {
     const source = context?.source;
     if (source && source !== String(value) && rawJSON) { return rawJSON(source); }
     if ((!rawJSON || !source) && Number.isInteger(value) && !Number.isSafeInteger(value)) {
-      throw new RangeError('Этот браузер не может сохранить такое число без потери точности.');
+      throw new RangeError('Этот браузер не может сохранить такое число без потери точности');
     }
     return value;
   }) as JsonValue;

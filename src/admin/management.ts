@@ -42,7 +42,7 @@ function renderList(): void {
     ? scopes.map(({ id, name, description }) => ({ id, title: name, detail: description, deleteLabel: 'Удалить' }))
     : admins.map((admin) => ({ id: admin.userId, title: `Пользователь #${admin.userId}`, detail: roleLabels[admin.role], deleteLabel: 'Отозвать доступ' }));
   list.innerHTML = renderManagementRows({ rows });
-  status.textContent = rows.length > 0 ? '' : 'В разделе пока нет записей.';
+  status.textContent = rows.length > 0 ? '' : 'В разделе пока нет записей';
 }
 
 /**
@@ -98,8 +98,8 @@ async function load(): Promise<void> {
   } catch (error) {
     if (!dialog.open || version !== request) { return; }
     status.textContent = error instanceof ApiError && error.status === 403
-      ? 'У вас нет доступа к этому разделу.'
-      : 'Не удалось загрузить список.';
+      ? 'У вас нет доступа к этому разделу'
+      : 'Не удалось загрузить список';
     retry.hidden = false;
   }
 }
@@ -111,17 +111,17 @@ async function load(): Promise<void> {
  */
 function showError(error: unknown, deleting: boolean): void {
   const code = error instanceof ApiError ? error.status : undefined;
-  let message = 'Не удалось сохранить изменение. Повторите попытку.';
-  if (code === 401) { message = 'Сессия истекла. Войдите в HireNoon.'; }
-  if (code === 403) { message = 'У вас нет прав на это действие.'; }
-  if (code === 404) { message = 'Эта запись уже недоступна.'; }
+  let message = 'Не удалось сохранить изменение. Повторите попытку';
+  if (code === 401) { message = 'Сессия истекла. Войдите в HireNoon'; }
+  if (code === 403) { message = 'У вас нет прав на это действие'; }
+  if (code === 404) { message = 'Эта запись уже недоступна'; }
   if (code === 409) {
     message = mode === 'scopes'
-      ? deleting ? 'Удалить можно только пустую область.' : 'Область с таким названием уже существует.'
-      : 'Проверьте текущую роль пользователя. У OnlineConf должен остаться хотя бы один владелец.';
+      ? deleting ? 'Удалить можно только пустую область' : 'Область с таким названием уже существует'
+      : 'Проверьте текущую роль пользователя. У OnlineConf должен остаться хотя бы один владелец';
   }
   if (code === 400 || code === 422) {
-    message = mode === 'scopes' ? 'Проверьте название области.' : 'Проверьте, существует ли пользователь с таким ID.';
+    message = mode === 'scopes' ? 'Проверьте название области' : 'Проверьте, существует ли пользователь с таким ID';
   }
   errorText.textContent = message;
   errorText.hidden = false;
@@ -141,7 +141,7 @@ async function update(change: () => Promise<void>, deleting: boolean): Promise<v
     if (mode === 'scopes') { onScopesChange(scopes); }
     renderList();
     selectRecord();
-    status.textContent = deleting ? 'Запись удалена.' : 'Изменение сохранено.';
+    status.textContent = deleting ? 'Запись удалена' : 'Изменение сохранено';
   } catch (error) {
     showError(error, deleting);
   } finally {
