@@ -410,6 +410,10 @@ test('поиск предлагает вакансии, компании и ка
     'Разработчик интерфейсовВакансия', 'Разработка и дизайнКомпания', 'РазработкаКатегория',
   ]);
   await expect(titles).toHaveCount(3);
+  await page.getByRole('heading', { name: 'Вакансии', exact: true }).click();
+  await expect(suggestions).toBeHidden();
+  await search.focus();
+  await expect(suggestions.getByRole('option')).toHaveCount(3);
 
   await search.press('ArrowDown');
   await search.press('ArrowDown');

@@ -86,6 +86,7 @@ export default class VacanciesPage implements Page {
         this.#queueSuggestions();
       }
     });
+    this.#input.addEventListener('focus', () => this.#queueSuggestions());
     this.#input.addEventListener('keydown', (event) => this.#handleSuggestionKey(event));
     this.#input.addEventListener('blur', () => this.#closeSuggestions());
     this.#options.addEventListener('mousedown', (event) => event.preventDefault());
