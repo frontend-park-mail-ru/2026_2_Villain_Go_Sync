@@ -82,6 +82,22 @@ test('гость открывает профиль компании из вак�
   expect(state.requests).not.toContain('/api/employer/vacancies');
 });
 
+test('превью вакансий компании останавливается после двух карточек', async ({ page }) => {
+  await mockPublicProfiles(page, null);
+  const requests = [];
+  await page.route('**/api/vacancies?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const cursor = params.get('cursor');
+    requests.push({ cursor, limit: params.get('limit') });
+    if (cursor) { return route.fulfill({ status: 503 }); }
+    const items = [vacancy, { ...vacancy, id: 10, title: 'Тестировщик' }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: 'next' } } } });
+  });
+  await page.goto('/employers/8');
+  await expect(page.locator('[data-company-jobs] a[href^="/vacancies/"]')).toHaveText([vacancy.title, 'Тестировщик']);
+  expect(requests).toEqual([{ cursor: null, limit: '2' }]);
+});
+
 test('каталог компании проверяет владельца вакансии, если API игнорирует фильтр', async ({ page }) => {
   await mockPublicProfiles(page, null);
   await page.route('**/api/vacancies?*', (route) => {
