@@ -1,5 +1,14 @@
 @use 'mixins' as *;
 
+.list-more {
+  margin-top: 16px;
+  text-align: center;
+  overflow-anchor: none;
+
+  p { margin: 0 0 8px; }
+  button[aria-disabled='true'] { cursor: wait; }
+}
+
 .button {
   display: inline-flex;
   align-items: center;

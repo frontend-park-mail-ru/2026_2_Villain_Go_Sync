@@ -1,5 +1,7 @@
-import { getMyApplications, getVacancy, type SeekerApplication, type SeekerApplicationGroup } from '../api';
+import { getMyApplicationsPage, getVacancy, type SeekerApplication, type SeekerApplicationGroup } from '../api';
 import { applicationDate, formatApplicationCount } from '../components/application-status';
+import { CursorResults } from '../components/CursorResults';
+import { LoadMore } from '../components/LoadMore';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import type { Page } from '../router';
 import { seekerApplicationStatus } from './my-application-view';
@@ -7,18 +9,24 @@ import template from './MyApplicationsPage.hbs';
 import resultsTemplate from './MyApplicationsResults.hbs';
 
 const completedStatuses = new Set(['offer', 'rejected', 'accepted']);
+const PAGE_SIZE = 12;
 const SEARCH_DELAY = 250;
 
 /** Список откликов текущего соискателя. */
 export default class MyApplicationsPage implements Page {
   #abortController = new AbortController();
   #request?: AbortController;
+  #results = new CursorResults<SeekerApplication>((application) => application.id);
+  #loading = false;
   #searchTimer?: number;
   #companyLogos = new Map<number, string>();
+  #requestedLogos = new Set<number>();
+  #logoObserver?: IntersectionObserver;
   #content!: HTMLElement;
   #filters!: HTMLElement;
   #search!: HTMLInputElement;
   #description!: HTMLElement;
+  #more!: LoadMore;
   #filter: SeekerApplicationGroup = 'all';
 
   /** @param container Контейнер страницы. */
@@ -28,6 +36,7 @@ export default class MyApplicationsPage implements Page {
     this.#filters = container.querySelector<HTMLElement>('[data-application-filters]')!;
     this.#search = this.#filters.querySelector<HTMLInputElement>('input')!;
     this.#description = container.querySelector<HTMLElement>('[data-application-description]')!;
+    this.#more = new LoadMore(container, () => { void this.#load(true); });
     const { signal } = this.#abortController;
     this.#search.addEventListener('input', () => this.#scheduleLoad(SEARCH_DELAY), { signal });
     this.#filters.addEventListener('click', (event) => {
@@ -55,6 +64,7 @@ export default class MyApplicationsPage implements Page {
   destroy(): void {
     this.#abortController.abort();
     this.#request?.abort();
+    this.#logoObserver?.disconnect();
     window.clearTimeout(this.#searchTimer);
   }
 
@@ -64,38 +74,55 @@ export default class MyApplicationsPage implements Page {
    */
   #scheduleLoad(delay = 0): void {
     this.#request?.abort();
+    this.#logoObserver?.disconnect();
+    this.#more.update(false);
     window.clearTimeout(this.#searchTimer);
+    this.#searchTimer = undefined;
     if (delay) { this.#searchTimer = window.setTimeout(() => { void this.#load(); }, delay); }
     else { void this.#load(); }
   }
 
-  /** Запрашивает отклики с текущим поиском и группой статусов. */
-  async #load(): Promise<void> {
-    this.#request = new AbortController();
-    const { signal } = this.#request;
+  /** @param append Дозагрузить отклики с теми же фильтрами. */
+  async #load(append = false): Promise<void> {
+    const cursor = append ? this.#results.nextCursor : undefined;
+    if (append && (!cursor || this.#loading || this.#searchTimer !== undefined)) { return; }
+    this.#searchTimer = undefined;
+    if (!append) {
+      this.#request = new AbortController();
+      this.#results.reset();
+      this.#requestedLogos.clear();
+      this.#content.innerHTML = resultsTemplate({ loading: true });
+    } else { this.#more.update(true, true); }
+    const { signal } = this.#request!;
+    this.#loading = true;
     const query = this.#search.value.trim();
     const statusGroup = this.#filter;
     const filtered = Boolean(query) || statusGroup !== 'all';
     this.#filters.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.filter === statusGroup));
     });
-    this.#content.innerHTML = resultsTemplate({ loading: true });
     try {
-      const applications = await getMyApplications(signal, { query, statusGroup });
+      const page = await getMyApplicationsPage({ query, statusGroup }, { limit: PAGE_SIZE, cursor, signal });
       if (signal.aborted) { return; }
       const lowerQuery = query.toLocaleLowerCase('ru');
-      const results = applications.filter((item) => {
+      const results = page.items.filter((item) => {
         if (!Number.isSafeInteger(item.id) || item.id <= 0) { return false; }
         if (!filtered || item.status_history !== undefined) { return true; }
         const completed = completedStatuses.has(item.status);
         if (statusGroup !== 'all' && completed !== (statusGroup === 'completed')) { return false; }
         return !lowerQuery || [item.vacancy_title, item.company_name].some((label) => label?.toLocaleLowerCase('ru').includes(lowerQuery));
-      })
-        .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id);
-      this.#renderResults(results, filtered);
+      });
+      if (page.legacy) { results.sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id); }
+      this.#results.append(page, results);
+      this.#renderResults(this.#results.items, filtered);
       this.#observeCompanyLogos(signal);
+      this.#more.update(Boolean(this.#results.nextCursor));
     } catch {
-      if (!signal.aborted) { this.#content.innerHTML = resultsTemplate({ error: true }); }
+      if (signal.aborted) { return; }
+      if (append) { this.#more.update(true, false, true); }
+      else { this.#content.innerHTML = resultsTemplate({ error: true }); }
+    } finally {
+      if (!signal.aborted) { this.#loading = false; }
     }
   }
 
@@ -104,7 +131,7 @@ export default class MyApplicationsPage implements Page {
    * @param signal Сигнал отмены при смене фильтров или уходе со страницы.
    */
   #observeCompanyLogos(signal: AbortSignal): void {
-    const requested = new Set<number>();
+    this.#logoObserver?.disconnect();
     const observer = new IntersectionObserver((entries) => {
       if (signal.aborted) { return; }
       const ids: number[] = [];
@@ -112,13 +139,13 @@ export default class MyApplicationsPage implements Page {
         if (!isIntersecting) { continue; }
         observer.unobserve(target);
         const id = Number((target as HTMLElement).dataset.vacancyLogo);
-        if (requested.has(id)) { continue; }
-        requested.add(id);
+        if (this.#requestedLogos.has(id)) { continue; }
+        this.#requestedLogos.add(id);
         ids.push(id);
       }
       if (ids.length) { void this.#loadCompanyLogos(ids, signal); }
     }, { rootMargin: '120px' });
-    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    this.#logoObserver = observer;
     for (const frame of this.#content.querySelectorAll<HTMLElement>('[data-vacancy-logo]')) {
       const id = Number(frame.dataset.vacancyLogo);
       if (Number.isSafeInteger(id) && id > 0 && !this.#companyLogos.has(id)) { observer.observe(frame); }
@@ -149,8 +176,8 @@ export default class MyApplicationsPage implements Page {
    * @param filtered Применены ли поиск или группа статусов.
    */
   #renderResults(applications: SeekerApplication[], filtered: boolean): void {
-    const count = applications.length;
-    const empty = !filtered && count === 0;
+    const count = this.#results.total ?? applications.length;
+    const empty = !filtered && applications.length === 0 && !this.#results.nextCursor;
     this.#filters.hidden = empty;
     this.#description.textContent = empty
       ? 'Здесь будут храниться отклики и изменения их статусов'

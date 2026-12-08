@@ -1,9 +1,10 @@
 import { ListFilters } from '../components/ListFilters';
+import { CursorResults } from '../components/CursorResults';
+import { LoadMore } from '../components/LoadMore';
 import { formatApplicationCount } from '../components/application-status';
 import { clearCreationDraft, getCreationDrafts } from '../components/creation-draft';
-import { getEmployerApplicants, deleteVacancy, getEmployerVacancies, type Vacancy } from '../api';
+import { getEmployerApplicants, deleteVacancy, getEmployerVacancies, getEmployerVacanciesPage, type Vacancy } from '../api';
 import { confirmAction } from '../components/Modal';
-import { renderPagination } from '../components/pagination';
 import { showToast } from '../components/toast';
 import { formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
@@ -19,15 +20,18 @@ const PAGE_SIZE = 5;
  */
 export default class MyVacanciesPage implements Page {
   #abortController = new AbortController();
-  #vacancies: Vacancy[] | null = null;
+  #vacancies = new CursorResults<Vacancy>((vacancy) => vacancy.id);
+  #request?: AbortController;
+  #legacy = false;
+  #legacyLimit = PAGE_SIZE;
   #listFilters = new ListFilters();
   #query = '';
-  #page = 1;
   #isDeleting = false;
   #search!: HTMLFormElement;
   #input!: HTMLInputElement;
   #content!: HTMLElement;
   #creationNotice!: HTMLElement;
+  #more!: LoadMore;
 
   /**
    * Рисует страницу в контейнер и загружает вакансии.
@@ -40,6 +44,7 @@ export default class MyVacanciesPage implements Page {
     this.#input = this.#search.querySelector<HTMLInputElement>('.owner-list__search-input')!;
     this.#content = container.querySelector<HTMLElement>('.owner-list__content')!;
     this.#creationNotice = container.querySelector<HTMLElement>('[data-vacancy-creation-notice]')!;
+    this.#more = new LoadMore(container, () => { void this.#load(true); });
     onRuntimeConfigChange(() => this.#updateCreationAction(), this.#abortController.signal);
     this.#updateCreationAction();
 
@@ -50,14 +55,9 @@ export default class MyVacanciesPage implements Page {
 
     this.#content.addEventListener('click', (event) => {
       const target = event.target as Element;
-      const page = target.closest<HTMLElement>('[data-page]')?.dataset.page;
       const actionElement = target.closest<HTMLElement>('[data-action]');
 
-      if (page) {
-        this.#page = Number(page);
-        this.#renderList();
-        window.scrollTo(0, 0);
-      } else if (actionElement?.dataset.action === 'delete') {
+      if (actionElement?.dataset.action === 'delete') {
         this.#confirmDelete(actionElement.dataset.draftPath ?? Number(actionElement.dataset.id));
       } else if (actionElement?.dataset.action === 'reset') {
         this.#listFilters.reset();
@@ -67,11 +67,9 @@ export default class MyVacanciesPage implements Page {
       }
     });
 
-    this.#listFilters.mount(container, 'vacancies', () => {
-      this.#page = 1;
-      if (this.#vacancies) { this.#renderList(); }
-    });
-    this.#load();
+    this.#listFilters.mount(container, 'vacancies', () => { void this.#load(); });
+    void this.#load();
+    void this.#loadApplicationCounts();
   }
 
   /**
@@ -79,28 +77,67 @@ export default class MyVacanciesPage implements Page {
    */
   destroy(): void {
     this.#abortController.abort();
+    this.#request?.abort();
   }
 
-  /**
-   * Загружает вакансии вошедшего работодателя и название его компании.
-   */
-  async #load(): Promise<void> {
-    const { signal } = this.#abortController;
-
-    this.#vacancies = null;
-    this.#content.innerHTML = resultsTemplate({ isLoading: true, skeletons: Array.from({ length: SKELETON_COUNT }) });
-
-    try {
-      this.#vacancies = await getEmployerVacancies({ signal });
-    } catch (error) {
-      if (!signal.aborted) {
-        this.#content.innerHTML = resultsTemplate({ error: (error as Error).message });
-      }
-
+  /** @param append Дозагрузить следующую порцию с текущими фильтрами. */
+  async #load(append = false): Promise<void> {
+    if (append && this.#request) { return; }
+    if (append && this.#legacy) {
+      this.#legacyLimit += PAGE_SIZE;
+      this.#renderList();
       return;
     }
+    const cursor = append ? this.#vacancies.nextCursor : undefined;
+    if (append && !cursor) { return; }
 
-    this.#renderList();
+    this.#request?.abort();
+    this.#request = undefined;
+    const filters = this.#listFilters.params;
+    const statuses = filters.getAll('status');
+    if (!append) {
+      this.#vacancies.reset();
+      this.#legacy = false;
+      this.#legacyLimit = PAGE_SIZE;
+      this.#more.update(false);
+      if (statuses.includes('draft') && !statuses.includes('published')) {
+        this.#renderList();
+        return;
+      }
+      this.#content.innerHTML = resultsTemplate({ isLoading: true, skeletons: Array.from({ length: SKELETON_COUNT }) });
+    } else { this.#more.update(true, true); }
+
+    const order = filters.get('order');
+    const params = new URLSearchParams({ sort: order === 'old' ? 'oldest' : 'newest' });
+    if (this.#query) { params.set('query', this.#query); }
+    for (const deadline of filters.getAll('deadline')) { params.append('deadline', deadline); }
+    for (const usage of filters.getAll('applications')) { params.append('applications', usage === 'with' ? 'new' : 'none'); }
+
+    this.#request = new AbortController();
+    const { signal } = this.#request;
+    try {
+      // Сервер сортирует по дате. Алфавитный порядок требует всего списка.
+      const page = order === 'title'
+        ? { items: await getEmployerVacancies({ signal }), nextCursor: null, legacy: true }
+        : await getEmployerVacanciesPage(params, { limit: PAGE_SIZE, cursor, signal });
+      if (signal.aborted) { return; }
+      this.#legacy = Boolean(page.legacy);
+      this.#vacancies.append(page);
+      this.#renderList();
+    } catch (error) {
+      if (signal.aborted) { return; }
+      if (append) { this.#more.update(true, false, true); }
+      else {
+        this.#content.innerHTML = resultsTemplate({ error: (error as Error).message });
+      }
+    } finally {
+      if (!signal.aborted) { this.#request = undefined; }
+    }
+  }
+
+  /** Заполняет счётчики откликов независимо от порций вакансий. */
+  async #loadApplicationCounts(): Promise<void> {
+    const { signal } = this.#abortController;
     try {
       const applications = await getEmployerApplicants({ signal });
       if (signal.aborted) { return; }
@@ -118,32 +155,28 @@ export default class MyVacanciesPage implements Page {
   }
 
   /**
-   * Запоминает поисковый запрос и показывает первую страницу результатов.
+   * Запоминает поисковый запрос и загружает выдачу по нему.
    * @param query Текст запроса.
    */
   #setQuery(query: string): void {
     this.#query = query.trim();
-    this.#page = 1;
     this.#input.value = this.#query;
-    if (this.#vacancies) { this.#renderList(); }
+    void this.#load();
   }
 
   /**
-   * Рисует текущую страницу вакансий, подходящих под запрос, или пустое состояние.
+   * Рисует загруженные вакансии, локальные черновики или пустое состояние.
    */
   #renderList(): void {
     const drafts = getCreationDrafts('/vacancies/new', 'Вакансия без названия');
-    const records = [...drafts, ...(this.#vacancies ?? [])];
     const query = this.#query.toLowerCase();
-    const found = this.#listFilters.apply(records.filter(({ title }) => title.toLowerCase().includes(query)), true);
-    const pageCount = Math.ceil(found.length / PAGE_SIZE);
-
-    // После удаления последней вакансии на странице возвращаемся на предыдущую.
-    this.#page = Math.min(this.#page, Math.max(pageCount, 1));
+    const found = this.#legacy
+      ? this.#listFilters.apply([...drafts, ...this.#vacancies.items].filter(({ title }) => title.toLowerCase().includes(query)), true)
+      : [...this.#listFilters.apply(drafts.filter(({ title }) => title.toLowerCase().includes(query)), true), ...this.#vacancies.items];
+    const visible = this.#legacy ? found.slice(0, this.#legacyLimit) : found;
 
     this.#content.innerHTML = resultsTemplate({
-      vacancies: found
-        .slice((this.#page - 1) * PAGE_SIZE, this.#page * PAGE_SIZE)
+      vacancies: visible
         .map((item) => {
           if ('draftPath' in item) { return { ...item, href: item.draftPath }; }
           const { id, title, description, salary_from: from, salary_to: to, currency } = item;
@@ -160,8 +193,8 @@ export default class MyVacanciesPage implements Page {
         }),
       canCreate: !drafts.some(({ draftPath }) => draftPath === '/vacancies/new'),
       hasQuery: Boolean(query) || this.#listFilters.active,
-      pagination: renderPagination(this.#page, pageCount),
     });
+    this.#more.update(Boolean(this.#vacancies.nextCursor) || (this.#legacy && found.length > visible.length));
     this.#updateApplicationCounts();
     this.#updateCreationAction();
   }
@@ -225,8 +258,8 @@ export default class MyVacanciesPage implements Page {
 
     showToast('Вакансия удалена');
 
-    if (!this.#abortController.signal.aborted && this.#vacancies) {
-      this.#vacancies = this.#vacancies.filter((vacancy) => vacancy.id !== idOrDraftPath);
+    if (!this.#abortController.signal.aborted) {
+      this.#vacancies.items = this.#vacancies.items.filter((vacancy) => vacancy.id !== idOrDraftPath);
       this.#renderList();
     }
   }

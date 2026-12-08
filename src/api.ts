@@ -557,10 +557,14 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
-interface ListPage<T> {
+export interface ListPage<T> {
   items: T[];
   nextCursor: string | null;
+  total?: number;
+  legacy?: boolean;
 }
+
+type ListPageOptions = { limit: number; cursor?: string; signal?: AbortSignal };
 
 /**
  * @param data Данные страницы из API.
@@ -568,11 +572,29 @@ interface ListPage<T> {
  */
 function readListPage<T>(data: unknown): ListPage<T> {
   const items = getField(data, 'items');
-  const nextCursor = getField(getField(data, 'pagination'), 'next_cursor');
+  const pagination = getField(data, 'pagination');
+  const nextCursor = getField(pagination, 'next_cursor');
+  const total = getField(pagination, 'total');
   if (!Array.isArray(items) || (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor))) {
     throw new ApiError(500, data);
   }
-  return { items, nextCursor };
+  return { items, nextCursor, total: typeof total === 'number' && Number.isSafeInteger(total) && total >= 0 ? total : undefined };
+}
+
+/**
+ * @param path Путь списка с фильтрами.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @param options.limit Количество записей в порции.
+ * @param options.cursor Курсор предыдущей порции.
+ * @param options.signal Сигнал отмены запроса.
+ * @returns Одна порция записей или массив от сервера со старым контрактом.
+ */
+async function getListPage<T>(path: string, { limit, cursor, signal }: ListPageOptions): Promise<ListPage<T>> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) { params.set('cursor', cursor); }
+  const data = await request('GET', path + (path.includes('?') ? '&' : '?') + params, { signal });
+  if (data === null || Array.isArray(data)) { return { items: data ?? [], nextCursor: null, legacy: true }; }
+  return readListPage<T>(data);
 }
 
 /**
@@ -710,6 +732,20 @@ export interface SeekerApplication extends ApplicationStatusEvent {
 }
 
 export type SeekerApplicationGroup = 'all' | 'in_progress' | 'completed';
+type SeekerApplicationFilters = { query?: string; statusGroup?: SeekerApplicationGroup };
+
+/**
+ * @param filters Поисковый запрос и группа статусов.
+ * @param filters.query Поиск по названию вакансии или компании.
+ * @param filters.statusGroup Группа статусов отклика.
+ * @returns Путь списка откликов соискателя.
+ */
+function seekerApplicationsPath({ query, statusGroup }: SeekerApplicationFilters): string {
+  const params = new URLSearchParams();
+  if (query) { params.set('query', query); }
+  if (statusGroup && statusGroup !== 'all') { params.set('status_group', statusGroup); }
+  return params.size ? `/seeker/applications?${params}` : '/seeker/applications';
+}
 
 /**
  * @param signal Сигнал отмены загрузки.
@@ -720,12 +756,18 @@ export type SeekerApplicationGroup = 'all' | 'in_progress' | 'completed';
  */
 export async function getMyApplications(
   signal?: AbortSignal,
-  { query, statusGroup }: { query?: string; statusGroup?: SeekerApplicationGroup } = {},
+  filters: SeekerApplicationFilters = {},
 ): Promise<SeekerApplication[]> {
-  const params = new URLSearchParams();
-  if (query) { params.set('query', query); }
-  if (statusGroup && statusGroup !== 'all') { params.set('status_group', statusGroup); }
-  return getList(params.size ? `/seeker/applications?${params}` : '/seeker/applications', signal);
+  return getList(seekerApplicationsPath(filters), signal);
+}
+
+/**
+ * @param filters Поисковый запрос и группа статусов.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @returns Страница откликов соискателя.
+ */
+export function getMyApplicationsPage(filters: SeekerApplicationFilters, options: ListPageOptions): Promise<ListPage<SeekerApplication>> {
+  return getListPage(seekerApplicationsPath(filters), options);
 }
 
 /**
@@ -786,6 +828,15 @@ function toVacancy(data: unknown): Vacancy {
  */
 export async function getEmployerVacancies({ signal }: { signal?: AbortSignal } = {}): Promise<Vacancy[]> {
   return getList('/employer/vacancies', signal);
+}
+
+/**
+ * @param filters Поиск, сортировка и фильтры вакансий.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @returns Страница вакансий текущего работодателя.
+ */
+export function getEmployerVacanciesPage(filters: URLSearchParams, options: ListPageOptions): Promise<ListPage<Vacancy>> {
+  return getListPage(filters.size ? `/employer/vacancies?${filters}` : '/employer/vacancies', options);
 }
 
 /**
@@ -984,6 +1035,25 @@ export interface Applicant {
   resume_title: string;
 }
 
+type EmployerApplicantFilters = { query?: string; vacancyId?: number; appliedFrom?: string; appliedTo?: string };
+
+/**
+ * @param filters Поиск, вакансия и даты подачи отклика.
+ * @param filters.query Поисковый запрос.
+ * @param filters.vacancyId Ограничение одной вакансией.
+ * @param filters.appliedFrom Начало периода в UTC, включительно.
+ * @param filters.appliedTo Конец периода в UTC, включительно.
+ * @returns Путь выдачи откликов работодателя.
+ */
+function employerApplicantsPath({ query, vacancyId, appliedFrom, appliedTo }: EmployerApplicantFilters): string {
+  const path = vacancyId ? `/vacancies/${vacancyId}/applicants` : '/employer/applications';
+  const params = new URLSearchParams();
+  if (query) { params.set('query', query); }
+  if (appliedFrom) { params.set('applied_from', appliedFrom); }
+  if (appliedTo) { params.set('applied_to', appliedTo); }
+  return params.size ? `${path}?${params}` : path;
+}
+
 /**
  * Загружает отклики на вакансии текущего работодателя.
  * @param options Настройки запроса.
@@ -996,16 +1066,18 @@ export interface Applicant {
  * @throws {ApiError} 403 — вакансия чужая; сервер недоступен или ответил ошибкой.
  */
 export async function getEmployerApplicants(
-  { signal, query, vacancyId, appliedFrom, appliedTo }: {
-    signal?: AbortSignal; query?: string; vacancyId?: number; appliedFrom?: string; appliedTo?: string;
-  } = {},
+  { signal, ...filters }: EmployerApplicantFilters & { signal?: AbortSignal } = {},
 ): Promise<Applicant[]> {
-  const path = vacancyId ? `/vacancies/${vacancyId}/applicants` : '/employer/applications';
-  const params = new URLSearchParams();
-  if (query) { params.set('query', query); }
-  if (appliedFrom) { params.set('applied_from', appliedFrom); }
-  if (appliedTo) { params.set('applied_to', appliedTo); }
-  return getList(params.size ? `${path}?${params}` : path, signal);
+  return getList(employerApplicantsPath(filters), signal);
+}
+
+/**
+ * @param filters Поиск, вакансия и даты подачи отклика.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @returns Страница откликов работодателя.
+ */
+export function getEmployerApplicantsPage(filters: EmployerApplicantFilters, options: ListPageOptions): Promise<ListPage<Applicant>> {
+  return getListPage(employerApplicantsPath(filters), options);
 }
 
 /**

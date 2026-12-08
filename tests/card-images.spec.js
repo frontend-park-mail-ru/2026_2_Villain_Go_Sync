@@ -91,7 +91,7 @@ for (const kind of ['present', 'null', 'broken', 'vacancy-missing']) {
 test('мои отклики запрашивают логотипы по мере прокрутки', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 640 });
   const state = await setup(page, 'present', 'seeker');
-  await page.route('**/api/seeker/applications', (route) => route.fulfill({ json: {
+  await page.route('**/api/seeker/applications*', (route) => route.fulfill({ json: {
     data: Array.from({ length: 20 }, (_, index) => ({
       id: index + 1, vacancy_id: index + 10, vacancy_title: `Вакансия ${index + 1}`,
       company_name: 'Компания', status: 'created', created_at: '2026-11-10',

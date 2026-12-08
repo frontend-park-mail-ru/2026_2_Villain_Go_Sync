@@ -131,18 +131,20 @@ test('на телефоне отклики сгруппированы по од�
 test('отклики открывают приложенное резюме без запросов по каждой вакансии', async ({ page }) => {
   const requests = [];
   await page.route('**/api/**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
+    const { pathname: path, searchParams } = new URL(route.request().url());
     requests.push(path);
     let data = [];
     if (path === '/api/me') {
       data = { id: 4, role: 'employer' };
     }
     if (path === '/api/employer/applications') {
-      data = Array.from({ length: 13 }, (_, index) => ({
+      const applicants = Array.from({ length: 13 }, (_, index) => ({
         application_id: index + 1, vacancy_id: 1, vacancy_title: 'Разработчик',
         seeker_id: 5, resume_id: 9, resume_title: 'Frontend', first_name: 'Иван', last_name: 'Петров',
         status: 'created', applied_at: '2026-11-07T10:00:00Z', cover_letter: '<script>Привет</script>',
       }));
+      const append = searchParams.has('cursor');
+      data = { items: append ? applicants.slice(12) : applicants.slice(0, 12), pagination: { next_cursor: append ? null : 'next', total: 13 } };
     }
     if (path === '/api/resumes/9') {
       data = { id: 9, seeker_id: 5, title: 'Frontend', description: 'Опыт разработки' };
@@ -150,17 +152,20 @@ test('отклики открывают приложенное резюме бе
     await route.fulfill({ json: { data } });
   });
   await page.goto('/applicants');
-  await expect(page.locator('.pipeline_new h2 span')).toHaveText('13');
+  await expect(page.locator('.pipeline_new h2 span')).toHaveText('12');
   await page.getByRole('button', { name: 'Карточки' }).click();
-  await expect(page.getByRole('link', { name: 'Смотреть резюме' })).toHaveCount(12);
-  await page.locator('[data-page="2"]').first().click();
-  await expect(page.getByRole('link', { name: 'Смотреть резюме' })).toHaveCount(1);
-  await page.getByText('Сопроводительное письмо').click();
-  await expect(page.getByText('<script>Привет</script>', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Смотреть резюме' }).click();
+  const resumes = page.getByRole('link', { name: 'Смотреть резюме' });
+  await expect(resumes).toHaveCount(12);
+  await page.getByRole('button', { name: 'Показать ещё', exact: true }).click();
+  await expect(resumes).toHaveCount(13);
+  const lastCard = page.locator('.applicant-card').last();
+  await lastCard.getByText('Сопроводительное письмо').click();
+  await expect(lastCard.getByText('<script>Привет</script>', { exact: true })).toBeVisible();
+  await resumes.last().click();
   await expect(page).toHaveURL('/resumes/9');
   await expect(page.getByText('Опыт разработки')).toBeVisible();
-  expect(requests).not.toContain('/api/employer/vacancies');
+  expect(requests.filter((path) => path === '/api/employer/vacancies')).toHaveLength(1);
+  expect(requests).not.toContain('/api/vacancies/1');
 });
 
 test('поиск откликов передаёт запрос, вакансию, период и курсор', async ({ page }) => {
@@ -174,6 +179,7 @@ test('поиск откликов передаёт запрос, ваканси�
     applied_at: appliedAt, status_history: [{ status: 'created', status_changed_at: appliedAt }],
   }));
   const requests = [];
+  let failedNext = false;
   await page.route('**/api/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     let data = [];
@@ -182,6 +188,10 @@ test('поиск откликов передаёт запрос, ваканси�
       const term = searchParams.get('query');
       const next = searchParams.get('cursor');
       requests.push({ pathname, term, next, from: searchParams.get('applied_from'), to: searchParams.get('applied_to') });
+      if (next && !failedNext) {
+        failedNext = true;
+        return route.fulfill({ status: 503, json: { error: 'temporarily unavailable' } });
+      }
       const paginated = pathname === '/api/employer/applications' && term === query && !next;
       const items = !term && pathname === '/api/employer/applications' ? applicants
         : term && term !== query ? [] : paginated ? applicants.slice(0, 1) : applicants.slice(1);
@@ -196,12 +206,22 @@ test('поиск откликов передаёт запрос, ваканси�
   const search = page.getByRole('searchbox');
   await search.fill(`  ${query}  `);
   await search.press('Enter');
-  await expect.poll(() => requests.length).toBe(3);
+  const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+  await expect(more).toBeVisible();
+  expect(requests).toHaveLength(2);
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toHaveCount(0);
+  await more.click();
+  await expect(page.getByText('Не удалось загрузить остальные результаты')).toBeVisible();
+  await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
+  await more.click();
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+  await expect(more).toBeHidden();
   await expect(content).toHaveAttribute('aria-busy', 'false');
   await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
   await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
   expect(requests.slice(1)).toEqual([
     { pathname: '/api/employer/applications', term: query, next: null, from: null, to: null },
+    { pathname: '/api/employer/applications', term: query, next: cursor, from: null, to: null },
     { pathname: '/api/employer/applications', term: query, next: cursor, from: null, to: null },
   ]);
 
@@ -314,12 +334,18 @@ test('мои отклики совмещают серверный поиск и 
   await expect(page.getByRole('heading', { name: 'Тестировщик' })).toHaveCount(0);
   const search = page.getByRole('searchbox');
   await search.fill('  Студия & Go  ');
+  const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+  await expect(more).toBeVisible();
+  expect(requests.at(-1)).toEqual({ query: 'Студия & Go', group: 'in_progress', next: null });
+  await expect(page.getByRole('heading', { name: 'Инженер' })).toHaveCount(0);
+  await more.click();
   await expect.poll(() => requests.slice(-2)).toEqual([
     { query: 'Студия & Go', group: 'in_progress', next: null },
     { query: 'Студия & Go', group: 'in_progress', next: cursor },
   ]);
   await expect(page.getByRole('heading', { name: 'Разработчик' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Инженер' })).toBeVisible();
+  await expect(more).toBeHidden();
 
   await search.fill('Нет результатов');
   await expect(page.getByRole('heading', { name: 'Отклики не найдены' })).toBeVisible();

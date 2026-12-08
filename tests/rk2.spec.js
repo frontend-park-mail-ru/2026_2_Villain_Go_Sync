@@ -526,6 +526,38 @@ test('при ошибке справочника каталог загружае
   await expect(categories.getByRole('button', { name: 'Финансы' })).toBeVisible();
 });
 
+test('мои вакансии запрашивают следующую порцию только по кнопке', async ({ page }) => {
+  await mockAPI(page, 'employer');
+  const requests = [];
+  const vacancy = (id, title) => ({ id, title });
+  await page.route('**/api/employer/vacancies?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const cursor = params.get('cursor');
+    const query = params.get('query');
+    requests.push({ cursor, query, sort: params.get('sort'), limit: params.get('limit') });
+    const items = query ? [vacancy(2, 'Инженер')] : cursor ? [vacancy(1, 'Аналитик'), vacancy(2, 'Инженер')] : [vacancy(1, 'Аналитик')];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor || query ? null : 'next+/=' } } } });
+  });
+
+  await page.goto('/my/vacancies');
+  const cards = page.locator('.vacancy-card_owner .vacancy-card__title');
+  const more = page.getByRole('button', { name: 'Показать ещё', exact: true });
+  await expect(cards).toHaveText(['Аналитик']);
+  await expect(more).toBeVisible();
+  expect(requests).toEqual([{ cursor: null, query: null, sort: 'newest', limit: '5' }]);
+
+  await more.click();
+  await expect(cards).toHaveText(['Аналитик', 'Инженер']);
+  await expect(more).toBeHidden();
+  expect(requests.at(-1)).toEqual({ cursor: 'next+/=', query: null, sort: 'newest', limit: '5' });
+
+  const search = page.getByRole('searchbox', { name: 'Поиск по названию вакансии' });
+  await search.fill('Инженер');
+  await search.press('Enter');
+  await expect(cards).toHaveText(['Инженер']);
+  expect(requests.at(-1)).toEqual({ cursor: null, query: 'Инженер', sort: 'newest', limit: '5' });
+});
+
 test('карточки моих вакансий показывают число откликов со всех страниц API', async ({ page }) => {
   const state = await mockAPI(page, 'employer');
   state.documents = [

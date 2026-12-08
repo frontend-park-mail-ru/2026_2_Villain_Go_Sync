@@ -324,19 +324,14 @@ export default class VacanciesPage implements Page {
     }
 
     const filters = this.#listFilters.params;
-    if (this.#query) { filters.set('query', this.#query); }
-    if (this.#selectedCategory) { filters.set('category', this.#selectedCategory); }
+    const queryCategory = this.#categoryNames.has(this.#query.toLowerCase()) ? this.#query.toLowerCase() : null;
+    const category = this.#selectedCategory ?? queryCategory;
+    if (this.#query && (!queryCategory || this.#selectedCategory)) { filters.set('query', this.#query); }
+    if (category) { filters.set('category', category); }
     const employerId = this.#companyFilter;
     if (employerId) { filters.set('employer_id', String(employerId)); }
 
     try {
-      if (this.#categoryNames.has(this.#query.toLowerCase())) {
-        const vacancies = await getVacancies({ signal, employerId });
-        if (signal.aborted) { return; }
-        this.#legacyVacancies = vacancies;
-        this.#renderLegacyList(vacancies, append);
-        return;
-      }
       const response = await getVacanciesPage(filters, { limit: PAGE_SIZE, cursor, signal });
       if (signal.aborted) { return; }
       if (Array.isArray(response)) {
@@ -344,7 +339,6 @@ export default class VacanciesPage implements Page {
         this.#renderLegacyList(response, append);
         return;
       }
-      const category = this.#selectedCategory;
       if (response.items.some((item) =>
         (employerId && item.employer_id !== employerId) || (category && !matchesCategory(item, category)),
       )) {

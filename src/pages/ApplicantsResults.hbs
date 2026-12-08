@@ -11,6 +11,7 @@
     <div class="skeleton applicants__count-skeleton" aria-hidden="true"></div>
   {{else}}
     <p class="applicants__count">Откликов по выбранным вакансиям: {{total}}</p>
+    {{#if boardHasMore}}<p class="applicants__count">В колонках показаны загруженные отклики</p>{{/if}}
   {{/if}}
   {{#if board}}
     {{#if boardStages}}
@@ -35,7 +36,7 @@
               {{#each cards}}
                 {{> "../components/ApplicantCard" changeStage=true}}
               {{else}}
-                <p class="pipeline__empty">На этом этапе пока нет откликов</p>
+                <p class="pipeline__empty">{{#if @root.boardHasMore}}На этом этапе пока нет загруженных откликов{{else}}На этом этапе пока нет откликов{{/if}}</p>
               {{/each}}
             {{else}}
               {{#each cards}}
@@ -111,7 +112,6 @@
       {{/if}}
     </div>
   {{/if}}
-  {{{pagination}}}
 {{else if hasQuery}}
   <div class="empty-state">
     <h2 class="empty-state__title">По вашему запросу ничего не найдено</h2>
