@@ -68,6 +68,20 @@ test('выход убирает меню профиля и уводит с за�
   await expect(second.getByRole('button', { name: 'Меню профиля' })).toHaveCount(0);
 });
 
+test('Escape возвращает фокус к кнопке меню профиля', async ({ page }) => {
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: { data: path === '/api/me' ? { id: 8, role: 'employer' } : [] } });
+  });
+  await page.goto('/');
+  const profileButton = page.getByRole('button', { name: 'Меню профиля' });
+  await profileButton.press('Enter');
+  const profile = page.getByRole('link', { name: 'Профиль', exact: true });
+  await profile.press('Escape');
+  await expect(profile).toBeHidden();
+  await expect(profileButton).toBeFocused();
+});
+
 test('вход по кнопке отклика возвращает к той же вакансии', async ({ page }) => {
   let signedIn = false;
   await page.route('**/api/**', (route) => {

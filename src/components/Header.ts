@@ -50,8 +50,14 @@ export default class Header {
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        this.#setMenuOpen(false);
+      if (event.key !== 'Escape') { return; }
+      const menu = this.#container.querySelector<HTMLElement>('.header__menu');
+      if (!menu || menu.hidden) { return; }
+      const focusWasInMenu = menu.contains(document.activeElement);
+      this.#setMenuOpen(false);
+      if (focusWasInMenu) {
+        event.preventDefault();
+        this.#container.querySelector<HTMLButtonElement>('.header__avatar')?.focus();
       }
     });
 
