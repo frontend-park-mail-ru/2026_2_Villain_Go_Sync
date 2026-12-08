@@ -546,8 +546,9 @@ test('мои вакансии запрашивают следующую порц
   await expect(more).toBeVisible();
   expect(requests).toEqual([{ cursor: null, query: null, sort: 'newest', limit: '5' }]);
 
-  await more.click();
+  await more.press('Enter');
   await expect(cards).toHaveText(['Аналитик', 'Инженер']);
+  await expect(cards.getByRole('link', { name: 'Инженер' })).toBeFocused();
   await expect(more).toBeHidden();
   expect(requests.at(-1)).toEqual({ cursor: 'next+/=', query: null, sort: 'newest', limit: '5' });
 

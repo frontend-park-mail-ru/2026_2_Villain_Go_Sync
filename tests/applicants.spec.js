@@ -213,8 +213,8 @@ test('поиск откликов передаёт запрос, ваканси�
   await more.click();
   await expect(page.getByText('Не удалось загрузить остальные результаты')).toBeVisible();
   await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
-  await more.click();
-  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
+  await more.press('Enter');
+  await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeFocused();
   await expect(more).toBeHidden();
   await expect(content).toHaveAttribute('aria-busy', 'false');
   await expect(content.getByRole('link', { name: 'Анна Ли' })).toBeVisible();
@@ -338,13 +338,14 @@ test('мои отклики совмещают серверный поиск и 
   await expect(more).toBeVisible();
   expect(requests.at(-1)).toEqual({ query: 'Студия & Go', group: 'in_progress', next: null });
   await expect(page.getByRole('heading', { name: 'Инженер' })).toHaveCount(0);
-  await more.click();
+  await more.press('Enter');
   await expect.poll(() => requests.slice(-2)).toEqual([
     { query: 'Студия & Go', group: 'in_progress', next: null },
     { query: 'Студия & Go', group: 'in_progress', next: cursor },
   ]);
   await expect(page.getByRole('heading', { name: 'Разработчик' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Инженер' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'История и подробности: Инженер' })).toBeFocused();
   await expect(more).toBeHidden();
 
   await search.fill('Нет результатов');

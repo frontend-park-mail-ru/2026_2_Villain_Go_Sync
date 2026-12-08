@@ -203,10 +203,18 @@ export default class ApplicantsPage implements Page {
         return appliedAt >= Date.parse(appliedFrom) && appliedAt < Date.parse(appliedTo) + DAY_MS;
       });
       if (page.legacy) { records.sort((a, b) => Date.parse(b.applied_at) - Date.parse(a.applied_at)); }
+      const previousCount = this.#results.items.length;
       this.#results.append(page, records);
       this.#loaded = true;
-      this.#more.update(Boolean(this.#results.nextCursor));
       this.#renderList();
+      const available = Boolean(this.#results.nextCursor);
+      if (append) {
+        const links = [...this.#content.querySelectorAll<HTMLAnchorElement>('a[href^="/applicants/"]')];
+        const newPaths = new Set(this.#results.items.slice(previousCount).map(({ application_id }) => `/applicants/${application_id}`));
+        const firstNew = links.find((link) => newPaths.has(link.pathname));
+        const fallback = this.#content.querySelector<HTMLElement>('[data-board-stage]') ?? links.at(-1);
+        this.#more.complete(available, firstNew, fallback);
+      } else { this.#more.update(available); }
     } catch (error) {
       if (signal.aborted) { return; }
       if (append) { this.#more.update(true, false, true); }

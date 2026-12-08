@@ -85,7 +85,7 @@ export default class MyVacanciesPage implements Page {
     if (append && this.#request) { return; }
     if (append && this.#legacy) {
       this.#legacyLimit += PAGE_SIZE;
-      this.#renderList();
+      this.#renderList(true);
       return;
     }
     const cursor = append ? this.#vacancies.nextCursor : undefined;
@@ -123,7 +123,7 @@ export default class MyVacanciesPage implements Page {
       if (signal.aborted) { return; }
       this.#legacy = Boolean(page.legacy);
       this.#vacancies.append(page);
-      this.#renderList();
+      this.#renderList(append);
     } catch (error) {
       if (signal.aborted) { return; }
       if (append) { this.#more.update(true, false, true); }
@@ -166,8 +166,10 @@ export default class MyVacanciesPage implements Page {
 
   /**
    * Рисует загруженные вакансии, локальные черновики или пустое состояние.
+   * @param append Добавляется ли следующая порция.
    */
-  #renderList(): void {
+  #renderList(append = false): void {
+    const previousCount = this.#content.querySelectorAll('.vacancy-card .card-link').length;
     const drafts = getCreationDrafts('/vacancies/new', 'Вакансия без названия');
     const query = this.#query.toLowerCase();
     const found = this.#legacy
@@ -194,7 +196,11 @@ export default class MyVacanciesPage implements Page {
       canCreate: !drafts.some(({ draftPath }) => draftPath === '/vacancies/new'),
       hasQuery: Boolean(query) || this.#listFilters.active,
     });
-    this.#more.update(Boolean(this.#vacancies.nextCursor) || (this.#legacy && found.length > visible.length));
+    const available = Boolean(this.#vacancies.nextCursor) || (this.#legacy && found.length > visible.length);
+    if (append) {
+      const links = this.#content.querySelectorAll<HTMLAnchorElement>('.vacancy-card .card-link');
+      this.#more.complete(available, links[previousCount], links[links.length - 1]);
+    } else { this.#more.update(available); }
     this.#updateApplicationCounts();
     this.#updateCreationAction();
   }

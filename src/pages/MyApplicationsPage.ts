@@ -113,10 +113,15 @@ export default class MyApplicationsPage implements Page {
         return !lowerQuery || [item.vacancy_title, item.company_name].some((label) => label?.toLocaleLowerCase('ru').includes(lowerQuery));
       });
       if (page.legacy) { results.sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || b.id - a.id); }
+      const previousCount = this.#results.items.length;
       this.#results.append(page, results);
       this.#renderResults(this.#results.items, filtered);
       this.#observeCompanyLogos(signal);
-      this.#more.update(Boolean(this.#results.nextCursor));
+      const available = Boolean(this.#results.nextCursor);
+      if (append) {
+        const links = this.#content.querySelectorAll<HTMLAnchorElement>('.my-applications__card-footer a');
+        this.#more.complete(available, links[previousCount], links[links.length - 1]);
+      } else { this.#more.update(available); }
     } catch {
       if (signal.aborted) { return; }
       if (append) { this.#more.update(true, false, true); }

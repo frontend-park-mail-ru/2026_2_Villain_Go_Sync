@@ -28,4 +28,17 @@ export class LoadMore {
     this.#button.textContent = loading ? 'Загрузка…' : 'Показать ещё';
     this.#error.hidden = !error;
   }
+
+  /**
+   * После дозагрузки переводит клавиатурный фокус в выдачу.
+   * @param available Есть ли следующая порция.
+   * @param firstNew Ссылка на первый новый видимый результат.
+   * @param fallback Куда вернуть фокус, если новых видимых результатов нет и кнопка исчезнет.
+   */
+  complete(available: boolean, firstNew?: HTMLElement, fallback?: HTMLElement): void {
+    if (this.#button.matches(':focus-visible')) {
+      (firstNew ?? (available ? undefined : fallback))?.focus({ preventScroll: true });
+    }
+    this.update(available);
+  }
 }
