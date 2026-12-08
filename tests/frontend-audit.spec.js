@@ -20,3 +20,28 @@ test('приём откликов открыт до конца указанно�
   await page.goto('/vacancies/2');
   await expect(page.getByRole('button', { name: 'Откликнуться' })).toBeEnabled();
 });
+
+for (const role of ['employer', 'seeker']) {
+  test(`очистка поля сразу возвращает всю выдачу: ${role}`, async ({ page }) => {
+    const vacancies = role === 'employer';
+    const records = [{ id: 1, title: 'Аналитик' }, { id: 2, title: 'Инженер' }];
+    await page.route('**/api/**', (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      let data = [];
+      if (pathname === '/api/me') { data = { id: 8, role }; }
+      if (pathname === (vacancies ? '/api/employer/vacancies' : '/api/resumes')) {
+        data = records.filter(({ title }) => !searchParams.has('query') || title.includes(searchParams.get('query')));
+      }
+      return route.fulfill({ json: { data } });
+    });
+    await page.goto(vacancies ? '/my/vacancies' : '/resumes');
+    const field = page.getByRole('searchbox');
+    const engineer = page.getByRole('link', { name: 'Инженер' });
+    await expect(engineer).toBeVisible();
+    await field.fill('Аналитик');
+    await field.press('Enter');
+    await expect(engineer).toHaveCount(0);
+    await field.clear();
+    await expect(engineer).toBeVisible();
+  });
+}
