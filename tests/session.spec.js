@@ -45,6 +45,29 @@ for (const role of ['seeker', 'employer', null]) {
   });
 }
 
+test('выход убирает меню профиля и уводит с защищённой страницы в соседней вкладке', async ({ page, context }) => {
+  let signedIn = true;
+  await context.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/logout') {
+      signedIn = false;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === '/api/me' && !signedIn) { return route.fulfill({ status: 401 }); }
+    return route.fulfill({ json: { data: path === '/api/me' ? { id: 8, role: 'employer' } : [] } });
+  });
+  const second = await context.newPage();
+  await Promise.all([page.goto('/'), second.goto('/my/vacancies')]);
+  const profile = page.getByRole('button', { name: 'Меню профиля' });
+  await expect(second.getByRole('button', { name: 'Меню профиля' })).toBeVisible();
+  await profile.click();
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Выйти', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Войти', exact: true })).toBeVisible();
+  await expect(second.getByRole('heading', { name: 'Войти в HireNoon' })).toBeVisible();
+  await expect(second.getByRole('button', { name: 'Меню профиля' })).toHaveCount(0);
+});
+
 test('вход по кнопке отклика возвращает к той же вакансии', async ({ page }) => {
   let signedIn = false;
   await page.route('**/api/**', (route) => {

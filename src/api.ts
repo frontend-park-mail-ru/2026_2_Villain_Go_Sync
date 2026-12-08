@@ -2,7 +2,7 @@ import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
 import { PUBLIC_API_CACHE } from './public-api-cache';
 import { parseConfigJSON } from './admin/config-json';
-import { setCurrentUser } from './session';
+import { getLogoutVersion, publishLogout, setCurrentUser } from './session';
 
 const STATUS_MESSAGES: Record<number, string> = {
   0: 'Не удалось связаться с сервером',
@@ -523,7 +523,7 @@ export async function login({ email, password }: Credentials): Promise<void> {
  */
 export async function logout(): Promise<void> {
   await request('POST', '/logout');
-  setCurrentUser(null);
+  publishLogout();
 }
 
 /**
@@ -531,7 +531,9 @@ export async function logout(): Promise<void> {
  * @throws {ApiError} Сессии нет или сервер ответил ошибкой.
  */
 export async function fetchCurrentUser(): Promise<void> {
+  const logoutVersion = getLogoutVersion();
   const data = await request('GET', '/me');
+  if (logoutVersion !== getLogoutVersion()) { throw new ApiError(401); }
   const id = getField(data, 'id');
   const role = getField(data, 'role');
 
