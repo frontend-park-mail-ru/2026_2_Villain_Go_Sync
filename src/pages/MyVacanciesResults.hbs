@@ -57,8 +57,8 @@
           {{/if}}
           <div class="vacancy-card__footer">
             {{#unless draftPath}}
-              <p class="vacancy-card__salary{{#unless hasSalary}} vacancy-card__salary_empty{{/unless}}">{{salary}}</p>
               <p class="vacancy-card__applications" data-vacancy-applications="{{id}}" hidden></p>
+              <p class="vacancy-card__salary{{#unless hasSalary}} vacancy-card__salary_empty{{/unless}}">{{salary}}</p>
             {{/unless}}
             <div class="vacancy-card__actions">
               <button
