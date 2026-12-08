@@ -263,9 +263,11 @@ export default class VacancyFormPage implements Page {
    */
   #renderForm(vacancy: VacancyFields & Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
     const formatOptional = (salary: number | null): string => (salary === null ? '' : salaryFormat.format(salary));
+    const deadlineDate = vacancy.apply_until ? Date.parse(vacancy.apply_until) : NaN;
 
     this.#container.innerHTML = template({
       vacancy, company: this.#company, companyInitial: getCompanyInitial(this.#company), logo: this.#logo,
+      deadline: Number.isFinite(deadlineDate) ? deadlineFormat.format(deadlineDate) : '',
       heading: this.#heading,
       isEdit: this.#id !== null,
       submitLabel: this.#id === null ? 'Опубликовать вакансию' : 'Сохранить',
@@ -296,9 +298,9 @@ export default class VacancyFormPage implements Page {
   /**
    * Обновляет сводку и то, как вакансия будет выглядеть для соискателя.
    * @param form Открытая форма вакансии.
-   * @param vacancy Исходные направления и срок приёма откликов.
+   * @param vacancy Исходные направления.
    */
-  #updateReview(form: HTMLFormElement, vacancy: Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
+  #updateReview(form: HTMLFormElement, vacancy: Partial<Pick<Vacancy, 'categories'>>): void {
     const { salaryFrom, salaryTo, currency, description } = form.elements as VacancyFormElements;
     const from = parseSalary(salaryFrom.value);
     const to = parseSalary(salaryTo.value);
@@ -312,8 +314,6 @@ export default class VacancyFormPage implements Page {
     const employment = workLabel('employment_type', details.employment_type);
     const schedule = workLabel('work_schedule', details.work_schedule);
     const experience = workLabel('experience_level', details.experience_level);
-    const deadlineDate = vacancy.apply_until ? Date.parse(vacancy.apply_until) : NaN;
-    const deadline = Number.isFinite(deadlineDate) ? `Приём откликов до ${deadlineFormat.format(deadlineDate)}` : 'Срок приёма не указан';
     updateEditorSummary(form, {
       company: this.#company ?? '',
       logo: this.#logo ? 'Логотип указан' : 'Логотип не загружен',
@@ -325,7 +325,6 @@ export default class VacancyFormPage implements Page {
       schedule,
       experience,
       'experience-line': experience ? `Опыт: ${experience}` : '',
-      deadline,
       'location-format': [details.city, format].filter(Boolean).join(' · '),
       'employment-schedule': [employment, schedule].filter(Boolean).join(' · '),
       description: description.value.trim().slice(0, 500),

@@ -208,7 +208,7 @@
                 <div><dt>График</dt><dd data-summary="schedule"></dd></div>
                 <div><dt>Рабочие часы</dt><dd data-value="work_hours"></dd></div>
                 <div><dt>Адрес офиса</dt><dd data-value="office_address"></dd></div>
-                <div><dt>Срок приёма откликов</dt><dd data-summary="deadline"></dd></div>
+                {{#if deadline}}<div><dt>Срок приёма откликов · Только просмотр</dt><dd>{{deadline}}</dd></div>{{/if}}
               </dl>
             </section>
             <section class="editor__panel">
@@ -240,7 +240,7 @@
             <p data-summary="location-format" data-summary-optional></p>
             <p data-summary="employment-schedule" data-summary-optional></p>
             <p data-summary="experience-line" data-summary-optional></p>
-            <p data-summary="deadline"></p>
+            {{#if deadline}}<p>Приём откликов до {{deadline}}</p>{{/if}}
             <ul class="chips editor__preview-tags" data-summary-tags aria-label="Направления" hidden></ul>
           </div>
           <p class="editor__preview-description" data-summary="description" data-summary-optional></p>
