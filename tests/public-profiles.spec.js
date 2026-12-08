@@ -14,7 +14,10 @@ const seeker = {
   education_items: [{ institution: 'Технический университет', completion_year: 2025 }],
   projects: [{ title: 'Портфолио', url: 'https://projects.example' }],
 };
-const vacancy = { id: 9, employer_id: 8, title: 'Go-разработчик', company_name: company.company_name, salary_from: 220000, currency: 'RUB' };
+const vacancy = {
+  id: 9, employer_id: 8, title: 'Go-разработчик', company_name: company.company_name,
+  salary_from: 220000, currency: 'RUB', created_at: '2026-11-30T12:00:00Z',
+};
 const resume = { id: 6, seeker_id: 7, title: 'Резюме разработчика', skills: [{ name: 'PostgreSQL' }], experience_items: seeker.experience_items };
 
 /**
@@ -80,6 +83,14 @@ test('гость открывает профиль компании из вак�
   await expect(page).toHaveURL('/?employer_id=8');
   await expect(page.locator('.vacancy-card__title')).toHaveText([vacancy.title, 'Тестировщик']);
   expect(state.requests).not.toContain('/api/employer/vacancies');
+});
+
+test('работодатель видит дату публикации чужой вакансии', async ({ page }) => {
+  await mockPublicProfiles(page, 'employer');
+  await page.goto('/vacancies/9');
+  const date = page.locator('time');
+  await expect(date).toBeVisible();
+  await expect(date).toHaveAttribute('datetime', vacancy.created_at);
 });
 
 test('превью вакансий компании останавливается после двух карточек', async ({ page }) => {

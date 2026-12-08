@@ -53,6 +53,9 @@
           <p class="detail__salary">{{salary}}</p>
           {{#if conditions}}<p class="detail__subtitle">{{conditions}}</p>{{/if}}
           {{#if level}}<p class="detail__subtitle">Опыт: {{level}}</p>{{/if}}
+          {{#if published}}
+            <p class="detail__subtitle">Опубликована · <time datetime="{{vacancy.created_at}}">{{published}}</time></p>
+          {{/if}}
           {{#if categories}}<div class="chips">{{#each categories}}<a class="chip" href="{{href}}">{{name}}</a>{{/each}}</div>{{/if}}
         </article>
         <section class="detail__card">
@@ -69,9 +72,6 @@
       {{#if showActions}}
         <aside class="detail__card detail__aside">
           <h2 class="detail__section-title">{{#if isOwner}}Отклики и кандидаты{{else}}Отклик на вакансию{{/if}}</h2>
-          {{#if published}}
-            <p class="detail__subtitle">Опубликована · {{published}}</p>
-          {{/if}}
           {{#if isOwner}}
             <a class="button" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
             <a class="button button_outline" href="/applicants?vacancy={{vacancy.id}}">Посмотреть отклики</a>
