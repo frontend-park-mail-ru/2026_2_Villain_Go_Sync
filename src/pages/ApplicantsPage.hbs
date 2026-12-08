@@ -11,7 +11,7 @@
     </div>
   </header>
   <form class="applicants__search" role="search" novalidate hidden>
-    <select class="field__input" name="vacancy" aria-label="Вакансия">
+    <select class="field__input field__select" name="vacancy" aria-label="Вакансия">
       <option value="">Все вакансии</option></select>
     <input class="field__input" id="applicants-query" type="search" placeholder="Имя, резюме или вакансия" aria-label="Поиск по имени, должности, резюме или вакансии">
     <select class="field__input" name="days" aria-label="Период">
@@ -22,4 +22,5 @@
   </form>
   <span class="applicants__loading-status" role="status"></span>
   <div class="applicants__content" aria-live="polite"></div>
+  {{> "../components/LoadMore"}}
 </section>

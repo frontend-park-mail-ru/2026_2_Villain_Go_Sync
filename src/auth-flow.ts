@@ -1,9 +1,17 @@
 export const ONLINECONF_PATH = '/admin/onlineconf/';
+const returnRoutes = /^\/(?:profile(?:\/edit)?|my\/(?:vacancies|applications(?:\/[1-9]\d*)?)|applicants(?:\/[1-9]\d*)?|seekers\/[1-9]\d*|vacancies\/(?:new|[1-9]\d*(?:\/edit)?)|resumes(?:\/(?:new|[1-9]\d*(?:\/edit)?))?)\/?$/;
 
 /** @returns Разрешённый адрес возврата после входа или регистрации. */
 export function authReturnPath(): string | null {
   const next = new URLSearchParams(location.search).get('next');
-  return next === ONLINECONF_PATH || (next && /^\/(vacancies|resumes)\/[1-9]\d*$/.test(next)) ? next : null;
+  if (next === ONLINECONF_PATH) { return next; }
+  if (!next?.startsWith('/')) { return null; }
+  try {
+    const url = new URL(next, location.origin);
+    return url.origin === location.origin && returnRoutes.test(url.pathname) ? url.pathname + url.search + url.hash : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

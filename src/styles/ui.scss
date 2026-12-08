@@ -1,5 +1,14 @@
 @use 'mixins' as *;
 
+.list-more {
+  margin-top: 16px;
+  text-align: center;
+  overflow-anchor: none;
+
+  p { margin: 0 0 8px; }
+  button[aria-disabled='true'] { cursor: wait; }
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -12,36 +21,21 @@
   font-weight: 500;
   white-space: nowrap;
   color: var(--color-text-on-color);
-  background: var(--color-primary);
+  background: var(--color-accent);
   cursor: pointer;
 
   &:hover {
     text-decoration: none;
-    background: var(--color-primary-hover);
+    background: var(--color-accent-hover);
   }
 
   &_loading {
     pointer-events: none;
   }
 
-  &:disabled,
-  &:disabled:hover {
-    color: var(--color-text-disabled);
-    background: var(--color-border);
-    cursor: default;
-  }
-
-  &_secondary {
-    background: var(--color-accent);
-
-    &:hover {
-      background: var(--color-accent-hover);
-    }
-  }
-
   &_ghost {
     color: var(--color-text);
-    background: var(--color-surface);
+    background: transparent;
 
     &:hover {
       background: var(--color-surface-hover);
@@ -49,19 +43,27 @@
   }
 
   &_outline {
-    border: 1px solid var(--color-text);
-    color: var(--color-text);
-    background: var(--color-surface);
+    border: 1px solid currentColor;
+    color: var(--color-accent);
+    background: transparent;
 
     &:hover {
-      background: var(--color-surface-hover);
+      background: var(--color-accent-soft);
     }
 
     &_danger {
-      border-color: currentColor;
       color: var(--color-primary);
-      font-weight: 600;
+
+      &:hover { background: var(--color-surface-hover); }
     }
+  }
+
+  &:disabled,
+  &:disabled:hover {
+    color: var(--color-text-disabled);
+    border-color: var(--color-border);
+    background: var(--color-border);
+    cursor: default;
   }
 
   &_icon {
@@ -115,6 +117,7 @@
 
   &__textarea {
     height: 144px;
+    min-height: 88px;
     padding: 12px 16px;
     line-height: 22px;
     resize: vertical;
@@ -174,6 +177,7 @@
   }
 
   &__counter,
+  &__hint,
   &__message {
     margin: 0;
     font-size: 14px;
@@ -234,11 +238,13 @@
 }
 
 button.chip,
+a.chip,
 label.chip {
   cursor: pointer;
 
   &:hover {
     background: var(--color-surface-hover);
+    text-decoration: none;
   }
 }
 

@@ -12,7 +12,7 @@
       aria-label="Поиск по названию вакансии"
     />
     <button
-      class="button button_secondary button_icon owner-list__search-button"
+      class="button button_icon owner-list__search-button"
       type="submit"
       aria-label="Найти"
     ></button>
@@ -21,4 +21,5 @@
 
   <p class="empty-state__text" data-vacancy-creation-notice role="status" hidden></p>
   <div class="owner-list__content" aria-live="polite"></div>
+  {{> "../components/LoadMore"}}
 </section>

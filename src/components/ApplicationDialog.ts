@@ -52,7 +52,7 @@ export function openApplicationDialog(vacancyId: number, resumes: Resume[], sign
         isConfirming = true;
         const discard = await confirmAction({
           title: 'Удалить сопроводительное письмо?',
-          text: 'Введённый текст будет потерян.',
+          text: 'Введённый текст будет потерян',
           confirmLabel: 'Удалить письмо',
           cancelLabel: 'Продолжить редактирование',
         });

@@ -2,6 +2,8 @@ import type { Applicant } from '../api';
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 const dateTimeFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const plural = new Intl.PluralRules('ru');
+const countLabels = { one: 'отклик', few: 'отклика', many: 'откликов', other: 'откликов', zero: 'откликов', two: 'отклика' };
 
 const rejectionReasons: Record<string, string> = {
   insufficient_experience: 'Недостаточный опыт',
@@ -24,6 +26,14 @@ export const applicationStatuses: Record<string, { type: string; label: string; 
   accepted: { type: 'accepted', label: 'Принят', event: 'Кандидат принят' },
   rejected: { type: 'rejected', label: 'Отклонён', event: 'Кандидату отказано' },
 };
+
+/**
+ * @param count Количество откликов.
+ * @returns Подпись с правильным склонением, например «2 отклика».
+ */
+export function formatApplicationCount(count: number): string {
+  return `${count} ${countLabels[plural.select(count)]}`;
+}
 
 /**
  * @param value Дата события из API.

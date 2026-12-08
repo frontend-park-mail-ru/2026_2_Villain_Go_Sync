@@ -187,7 +187,7 @@ export default class Router {
   async #confirmLeave(): Promise<boolean> {
     const page = this.#currentPage;
     if (!page?.hasUnsavedChanges?.()) { return true; }
-    const confirmed = await confirmAction({ title: 'Отменить изменения?', text: 'Несохранённые изменения будут потеряны.', confirmLabel: 'Отменить', cancelLabel: 'Остаться' });
+    const confirmed = await confirmAction({ title: 'Отменить изменения?', text: 'Несохранённые изменения будут потеряны', confirmLabel: 'Отменить', cancelLabel: 'Остаться' });
     return confirmed && page === this.#currentPage;
   }
 
@@ -334,7 +334,7 @@ export default class Router {
         PageClass = (await route.loadPage()).default;
       } catch {
         if (version === this.#renderVersion) {
-          this.#container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось загрузить страницу</h1><button type="button" class="button button_secondary">Повторить</button></section>';
+          this.#container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось загрузить страницу</h1><button type="button" class="button">Повторить</button></section>';
           this.#container.querySelector('button')!.addEventListener('click', () => { void this.#render(); }, { once: true });
           this.#focusPage();
         }

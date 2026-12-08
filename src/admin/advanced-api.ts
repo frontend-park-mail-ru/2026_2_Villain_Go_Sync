@@ -39,11 +39,11 @@ export const permissionLabels: Record<Permission, string> = {
  */
 export function advancedError(error: unknown, fallback: string): string {
   if (!(error instanceof ApiError)) { return fallback; }
-  if (error.status === 401) { return 'Сессия истекла. Войдите в HireNoon.'; }
-  if (error.status === 403) { return 'У вас нет прав на это действие.'; }
-  if (error.status === 404) { return 'Запись больше недоступна. Обновите список.'; }
-  if (error.status === 409) { return 'Данные изменились или такая запись уже есть. Обновите список.'; }
-  if (error.status === 422) { return 'Проверьте поля формы и указанные ID.'; }
+  if (error.status === 401) { return 'Сессия истекла. Войдите в HireNoon'; }
+  if (error.status === 403) { return 'У вас нет прав на это действие'; }
+  if (error.status === 404) { return 'Запись больше недоступна. Обновите список'; }
+  if (error.status === 409) { return 'Данные изменились или такая запись уже есть. Обновите список'; }
+  if (error.status === 422) { return 'Проверьте поля формы и указанные ID'; }
   return fallback;
 }
 

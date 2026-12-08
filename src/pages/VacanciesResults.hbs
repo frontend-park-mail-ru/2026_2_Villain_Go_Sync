@@ -30,7 +30,7 @@
   <div class="empty-state">
     <h2 class="empty-state__title">Не удалось загрузить вакансии</h2>
     <p class="empty-state__text">{{error}}</p>
-    <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+    <button class="button empty-state__button" type="button" data-action="retry">
       Повторить
     </button>
   </div>
@@ -41,14 +41,14 @@
 {{else if hasQuery}}
   <div class="empty-state">
     <h2 class="empty-state__title">По вашему запросу ничего не найдено</h2>
-    <p class="empty-state__text">Попробуйте изменить запрос или сбросить выбранные фильтры.</p>
-    <button class="button button_secondary empty-state__button" type="button" data-action="reset">
+    <p class="empty-state__text">Попробуйте изменить запрос или сбросить выбранные фильтры</p>
+    <button class="button empty-state__button" type="button" data-action="reset">
       Сбросить поиск и фильтры
     </button>
   </div>
 {{else}}
   <div class="empty-state">
     <h2 class="empty-state__title">Вакансий пока нет</h2>
-    <p class="empty-state__text">Загляните позже — здесь появятся новые предложения.</p>
+    <p class="empty-state__text">Загляните позже — здесь появятся новые предложения</p>
   </div>
 {{/if}}

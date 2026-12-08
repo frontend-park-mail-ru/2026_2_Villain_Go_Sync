@@ -2,8 +2,8 @@
   <section class="form-page">
     <div class="empty-state">
       <h1 class="empty-state__title">Сначала заполните профиль</h1>
-      <p class="empty-state__text">Для создания вакансии нужна информация о компании.</p>
-      <a class="button button_secondary" href="{{profilePath}}">Заполнить профиль</a>
+      <p class="empty-state__text">Для создания вакансии нужна информация о компании</p>
+      <a class="button" href="{{profilePath}}">Заполнить профиль</a>
     </div>
   </section>
 {{else if isLoading}}
@@ -24,11 +24,11 @@
       <h1 class="empty-state__title">{{error.title}}</h1>
       <p class="empty-state__text">{{error.text}}</p>
       {{#if error.canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{else}}
-        <a class="button button_secondary empty-state__button" href="/my/vacancies">К моим вакансиям</a>
+        <a class="button empty-state__button" href="/my/vacancies">К моим вакансиям</a>
       {{/if}}
     </div>
   </section>
@@ -59,7 +59,7 @@
       </nav>
       <div class="editor__body">
         <div class="editor__panels">
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Укажите название и специализацию. Логотип относится к профилю компании." hidden>
+          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Укажите название и специализацию. Логотип относится к профилю компании" hidden>
             <h2>Основная информация</h2>
             <div class="field">
               <label class="field__label" for="vacancy-title">Название вакансии *</label>
@@ -85,9 +85,9 @@
               </details>
             </fieldset>
             <input type="hidden" data-extra="ids" name="category_ids" disabled>
-            <p class="editor__hint">Компания и логотип подставляются из профиля работодателя.</p>
+            <p class="editor__hint">Компания и логотип подставляются из профиля работодателя</p>
           </section>
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Настройте зарплату, опыт, занятость, место и график работы." hidden>
+          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Настройте зарплату, опыт, занятость, место и график работы" hidden>
             <h2>Зарплата и опыт</h2>
             <div class="vacancy-form__salary">
               <div class="field">
@@ -159,7 +159,7 @@
               <span class="field__message" aria-live="polite"></span>
             </label>
           </section>
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Расскажите о вакансии, обязанностях, требованиях, преимуществах и навыках." hidden>
+          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Расскажите о вакансии, обязанностях, требованиях, преимуществах и навыках" hidden>
             <h2>Описание и требования</h2>
             <div class="field">
               <label class="field__label" for="vacancy-description">О вакансии</label>
@@ -187,7 +187,7 @@
               <span class="field__message" aria-live="polite"></span>
             </label>
           </section>
-          <section class="editor__review-panels" aria-label="Проверка вакансии" tabindex="-1" data-panel data-instructions="Проверьте данные перед публикацией." hidden>
+          <section class="editor__review-panels" aria-label="Проверка вакансии" tabindex="-1" data-panel data-instructions="Проверьте данные перед публикацией" hidden>
             <section class="editor__panel">
               <h2>Основная информация</h2>
               <dl class="editor__review">
@@ -208,7 +208,7 @@
                 <div><dt>График</dt><dd data-summary="schedule"></dd></div>
                 <div><dt>Рабочие часы</dt><dd data-value="work_hours"></dd></div>
                 <div><dt>Адрес офиса</dt><dd data-value="office_address"></dd></div>
-                <div><dt>Срок приёма откликов</dt><dd data-summary="deadline"></dd></div>
+                {{#if deadline}}<div><dt>Срок приёма откликов · Только просмотр</dt><dd>{{deadline}}</dd></div>{{/if}}
               </dl>
             </section>
             <section class="editor__panel">
@@ -240,7 +240,7 @@
             <p data-summary="location-format" data-summary-optional></p>
             <p data-summary="employment-schedule" data-summary-optional></p>
             <p data-summary="experience-line" data-summary-optional></p>
-            <p data-summary="deadline"></p>
+            {{#if deadline}}<p>Приём откликов до {{deadline}}</p>{{/if}}
             <ul class="chips editor__preview-tags" data-summary-tags aria-label="Направления" hidden></ul>
           </div>
           <p class="editor__preview-description" data-summary="description" data-summary-optional></p>
@@ -248,7 +248,7 @@
       </div>
       <div class="edit-form__actions editor__actions">
         <button type="button" class="button button_outline" data-back>← Назад</button>
-        <button type="submit" class="button button_secondary edit-form__submit">{{submitLabel}}</button>
+        <button type="submit" class="button edit-form__submit">{{submitLabel}}</button>
         {{#unless isEdit}}
           <button type="button" class="button button_outline" data-draft>Сохранить черновик</button>
         {{/unless}}

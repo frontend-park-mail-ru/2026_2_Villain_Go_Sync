@@ -10,7 +10,7 @@
             <p class="field__label application__label">Резюме</p>
             <p class="application__single">{{single.title}}</p>
             <input type="hidden" name="resume" value="{{single.id}}" />
-            <p class="application__hint">Единственное резюме выбрано автоматически.</p>
+            <p class="application__hint">Единственное резюме выбрано автоматически</p>
           </div>
         {{else}}
           <fieldset class="application__group" aria-describedby="application-resume-hint">
@@ -23,7 +23,7 @@
                 </label>
               {{/each}}
             </div>
-            <p class="application__hint" id="application-resume-hint">Выберите одно из ваших резюме.</p>
+            <p class="application__hint" id="application-resume-hint">Выберите одно из ваших резюме</p>
           </fieldset>
         {{/if}}
 
@@ -36,22 +36,22 @@
             aria-describedby="application-letter-message"
             placeholder="Напишите сопроводительное письмо"
           ></textarea>
-          <p class="field__message" id="application-letter-message">Необязательно. Не более 10 000 символов.</p>
+          <p class="field__message" id="application-letter-message">Необязательно. Не более 10 000 символов</p>
         </div>
 
         <div class="modal__actions">
           <button class="button button_outline modal__button" type="button" data-result="cancel">Отмена</button>
-          <button class="button button_secondary application__submit" type="submit">Откликнуться</button>
+          <button class="button application__submit" type="submit">Откликнуться</button>
         </div>
       </form>
     {{else}}
       <div class="modal__body application__empty">
         <p class="application__empty-title">У вас нет резюме</p>
-        <p class="modal__text">Создайте резюме, чтобы откликнуться на вакансию.</p>
+        <p class="modal__text">Создайте резюме, чтобы откликнуться на вакансию</p>
       </div>
       <div class="modal__actions">
         <button class="button button_outline modal__button" type="button" data-result="cancel">Отмена</button>
-        <a class="button button_secondary application__create" href="{{createPath}}" data-result="cancel">Создать резюме</a>
+        <a class="button application__create" href="{{createPath}}" data-result="cancel">Создать резюме</a>
       </div>
     {{/if}}
   </div>
