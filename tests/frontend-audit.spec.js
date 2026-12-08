@@ -5,6 +5,9 @@ test('приём откликов открыт до конца указанно�
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/me') { return route.fulfill({ json: { data: { id: 7, role: 'seeker' } } }); }
+    if (path === '/api/vacancies') {
+      return route.fulfill({ json: { data: [{ id: 2, employer_id: 8, title: 'Вакансия со сроком', apply_until: '2026-12-08' }] } });
+    }
     if (path.startsWith('/api/vacancies/')) {
       return route.fulfill({ json: { data: {
         id: Number(path.split('/').at(-1)), employer_id: 8, title: 'Вакансия со сроком',
@@ -19,6 +22,9 @@ test('приём откликов открыт до конца указанно�
   await expect(page.getByRole('button', { name: 'Откликнуться' })).toHaveCount(0);
   await page.goto('/vacancies/2');
   await expect(page.getByRole('button', { name: 'Откликнуться' })).toBeEnabled();
+  await expect(page.getByText('Приём откликов до 8 декабря 2026')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByText('Приём откликов до 8 декабря 2026')).toBeVisible();
 });
 
 for (const role of ['employer', 'seeker']) {

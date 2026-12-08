@@ -1,6 +1,7 @@
 import { conditions, workLabel } from '../components/work-options';
 import { ListFilters } from '../components/ListFilters';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
+import { formatVacancyDeadline } from '../components/vacancy-deadline';
 import { ApiError, getCachedVacancies, getVacancies, getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
 import { formatPublished, formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
@@ -478,7 +479,8 @@ export default class VacanciesPage implements Page {
     const vacancies = items.map((vacancy) => {
       const { id, title, salary_from: from, salary_to: to, currency, created_at: createdAt, company_name: company, logo_url: logoUrl } = vacancy;
       return {
-        conditions: conditions(vacancy), tags: vacancy.categories, level: workLabel('experience_level', vacancy.experience_level), deadline: vacancy.apply_until,
+        conditions: conditions(vacancy), tags: vacancy.categories, level: workLabel('experience_level', vacancy.experience_level),
+        deadline: formatVacancyDeadline(vacancy.apply_until),
         company,
         companyInitial: getCompanyInitial(company),
         logoUrl,

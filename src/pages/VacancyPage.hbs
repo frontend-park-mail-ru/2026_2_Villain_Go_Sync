@@ -67,7 +67,7 @@
         {{#if vacancy.offer}}<section class="detail__card"><h2>Условия</h2><p class="detail__text">{{vacancy.offer}}</p></section>{{/if}}
         {{#if vacancy.work_hours}}<p>Рабочие часы · {{vacancy.work_hours}}</p>{{/if}}
         {{#if vacancy.office_address}}<p>Адрес офиса · {{vacancy.office_address}}</p>{{/if}}
-        {{#if vacancy.apply_until}}<p>Приём откликов до {{vacancy.apply_until}}</p>{{/if}}
+        {{#if deadline}}<p>Приём откликов до <time datetime="{{vacancy.apply_until}}">{{deadline}}</time></p>{{/if}}
       </div>
       {{#if showActions}}
         <aside class="detail__card detail__aside">

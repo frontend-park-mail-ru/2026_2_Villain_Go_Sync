@@ -2,6 +2,7 @@ import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '..
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import { mountFormSteps } from '../components/form-steps';
 import { updateEditorSummary } from '../components/editor-summary';
+import { formatVacancyDeadline } from '../components/vacancy-deadline';
 import { workLabel } from '../components/work-options';
 import { formatSalary } from '@hirenoon/format';
 import {
@@ -34,7 +35,6 @@ const CURRENCIES: { code: Currency; label: string }[] = [
 
 // Сумма с пробелами между разрядами.
 const salaryFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-const deadlineFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Поля формы вакансии.
@@ -263,11 +263,10 @@ export default class VacancyFormPage implements Page {
    */
   #renderForm(vacancy: VacancyFields & Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
     const formatOptional = (salary: number | null): string => (salary === null ? '' : salaryFormat.format(salary));
-    const deadlineDate = vacancy.apply_until ? Date.parse(vacancy.apply_until) : NaN;
 
     this.#container.innerHTML = template({
       vacancy, company: this.#company, companyInitial: getCompanyInitial(this.#company), logo: this.#logo,
-      deadline: Number.isFinite(deadlineDate) ? deadlineFormat.format(deadlineDate) : '',
+      deadline: formatVacancyDeadline(vacancy.apply_until),
       heading: this.#heading,
       isEdit: this.#id !== null,
       submitLabel: this.#id === null ? 'Опубликовать вакансию' : 'Сохранить',

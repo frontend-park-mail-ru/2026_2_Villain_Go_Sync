@@ -4,7 +4,7 @@ import { openApplicationDialog } from '../components/ApplicationDialog';
 import { setLoading } from '../components/form';
 import { confirmAction } from '../components/Modal';
 import { showToast } from '../components/toast';
-import { hasVacancyDeadlinePassed } from '../components/vacancy-deadline';
+import { formatVacancyDeadline, hasVacancyDeadlinePassed } from '../components/vacancy-deadline';
 import { formatSalary } from '@hirenoon/format';
 import type { Page, PageProps } from '../router';
 import type Router from '../router';
@@ -125,6 +125,7 @@ export default class VacancyPage implements Page {
       // Гостя кнопка отклика ведёт на вход, работодателю отклик не нужен.
       isGuest: !isAuthorized(),
       deadlinePassed,
+      deadline: formatVacancyDeadline(this.#deadline),
       loginPath: '/login?' + new URLSearchParams({ next: `/vacancies/${vacancy.id}` }),
       showActions: isOwner || user?.role !== 'employer',
       published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),
