@@ -4,6 +4,7 @@ import { CursorResults } from '../components/CursorResults';
 import { LoadMore } from '../components/LoadMore';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import type { Page } from '../router';
+import { getCurrentUser } from '../session';
 import { seekerApplicationStatus } from './my-application-view';
 import template from './MyApplicationsPage.hbs';
 import resultsTemplate from './MyApplicationsResults.hbs';
@@ -35,6 +36,11 @@ export default class MyApplicationsPage implements Page {
     this.#content = container.querySelector<HTMLElement>('[data-application-results]')!;
     this.#filters = container.querySelector<HTMLElement>('[data-application-filters]')!;
     this.#search = this.#filters.querySelector<HTMLInputElement>('input')!;
+    const saved = history.state?.myApplications;
+    if (saved && saved.userId === getCurrentUser()?.id) {
+      this.#search.value = saved.query;
+      this.#filter = saved.group;
+    }
     this.#description = container.querySelector<HTMLElement>('[data-application-description]')!;
     this.#more = new LoadMore(container, () => { void this.#load(true); });
     const { signal } = this.#abortController;
@@ -73,6 +79,10 @@ export default class MyApplicationsPage implements Page {
    * @param delay Пауза перед запросом при вводе текста.
    */
   #scheduleLoad(delay = 0): void {
+    history.replaceState({
+      ...history.state,
+      myApplications: { userId: getCurrentUser()?.id, query: this.#search.value, group: this.#filter },
+    }, '');
     this.#request?.abort();
     this.#logoObserver?.disconnect();
     this.#more.update(false);

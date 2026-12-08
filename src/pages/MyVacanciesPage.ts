@@ -9,6 +9,7 @@ import { showToast } from '../components/toast';
 import { formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
 import { currentRuntimeConfig, onRuntimeConfigChange, VACANCY_CREATION_DISABLED } from '../runtime-config';
+import { getCurrentUser } from '../session';
 import template from './MyVacanciesPage.hbs';
 import resultsTemplate from './MyVacanciesResults.hbs';
 
@@ -42,6 +43,11 @@ export default class MyVacanciesPage implements Page {
 
     this.#search = container.querySelector<HTMLFormElement>('.owner-list__search')!;
     this.#input = this.#search.querySelector<HTMLInputElement>('.owner-list__search-input')!;
+    const saved = history.state?.myVacancies;
+    if (saved && saved.userId === getCurrentUser()?.id) {
+      this.#query = this.#input.value = saved.query;
+      this.#listFilters = new ListFilters(saved.filters);
+    }
     this.#content = container.querySelector<HTMLElement>('.owner-list__content')!;
     this.#creationNotice = container.querySelector<HTMLElement>('[data-vacancy-creation-notice]')!;
     this.#more = new LoadMore(container, () => { void this.#load(true); });
@@ -70,7 +76,7 @@ export default class MyVacanciesPage implements Page {
       }
     });
 
-    this.#listFilters.mount(container, 'vacancies', () => { void this.#load(); });
+    this.#listFilters.mount(container, 'vacancies', () => this.#saveSearch());
     void this.#load();
     void this.#loadApplicationCounts();
   }
@@ -164,6 +170,15 @@ export default class MyVacanciesPage implements Page {
   #setQuery(query: string): void {
     this.#query = query.trim();
     this.#input.value = this.#query;
+    this.#saveSearch();
+  }
+
+  /** Сохраняет поиск и фильтры для возврата к текущей записи истории. */
+  #saveSearch(): void {
+    history.replaceState({
+      ...history.state,
+      myVacancies: { userId: getCurrentUser()?.id, query: this.#query, filters: this.#listFilters.params.toString() },
+    }, '');
     void this.#load();
   }
 

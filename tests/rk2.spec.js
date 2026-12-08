@@ -557,6 +557,11 @@ test('мои вакансии запрашивают следующую порц
   await search.press('Enter');
   await expect(cards).toHaveText(['Инженер']);
   expect(requests.at(-1)).toEqual({ cursor: null, query: 'Инженер', sort: 'newest', limit: '5' });
+  await cards.getByRole('link', { name: 'Инженер' }).click();
+  await expect(page).toHaveURL('/vacancies/2');
+  await page.goBack();
+  await expect(search).toHaveValue('Инженер');
+  await expect(cards).toHaveText(['Инженер']);
 });
 
 test('карточки моих вакансий показывают число откликов со всех страниц API', async ({ page }) => {

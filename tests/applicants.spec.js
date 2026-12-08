@@ -348,6 +348,12 @@ test('мои отклики совмещают серверный поиск и 
   await expect(page.getByRole('link', { name: 'История и подробности: Инженер' })).toBeFocused();
   await expect(more).toBeHidden();
 
+  await page.getByRole('link', { name: 'История и подробности: Инженер' }).click();
+  await expect(page).toHaveURL('/my/applications/2');
+  await page.goBack();
+  await expect(inProgressFilter).toHaveAttribute('aria-pressed', 'true');
+  await expect(search).toHaveValue('  Студия & Go  ');
+
   await search.fill('Нет результатов');
   await expect(page.getByRole('heading', { name: 'Отклики не найдены' })).toBeVisible();
   await expect(search).toBeVisible();
