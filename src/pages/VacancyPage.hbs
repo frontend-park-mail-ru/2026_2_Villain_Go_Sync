@@ -76,6 +76,8 @@
             <a class="button" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
             <a class="button button_outline" href="/applicants?vacancy={{vacancy.id}}">Посмотреть отклики</a>
             <button class="button button_ghost" type="button" data-action="delete">Удалить вакансию</button>
+          {{else if deadlinePassed}}
+            <p class="detail__subtitle">Приём откликов завершён</p>
           {{else}}
             {{#if isGuest}}
               <a class="button" href="{{loginPath}}">Откликнуться</a>
