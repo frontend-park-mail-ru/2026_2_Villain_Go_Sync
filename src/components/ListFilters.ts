@@ -10,6 +10,7 @@ export class ListFilters {
   #values: URLSearchParams;
   #usageFilters: NodeListOf<HTMLInputElement> | null = null;
   #applicationCounts: Map<number, { total: number; fresh: number }> | null = null;
+  #serverApplicationFilters = false;
 
   /** @param saved Фильтры из текущей записи истории. */
   constructor(saved?: string) {
@@ -19,7 +20,19 @@ export class ListFilters {
   /** @param counts Число откликов по каждому документу. */
   setApplicationCounts(counts: Map<number, { total: number; fresh: number }>): void {
     this.#applicationCounts = counts;
-    this.#usageFilters?.forEach((input) => { input.disabled = false; });
+    this.#updateUsageFilters();
+  }
+
+  /** @param enabled Принимает ли API фильтры по откликам. */
+  setServerApplicationFilters(enabled: boolean): void {
+    this.#serverApplicationFilters = enabled;
+    this.#updateUsageFilters();
+  }
+
+  /** Обновляет доступность фильтров по откликам в открытой панели. */
+  #updateUsageFilters(): void {
+    const disabled = !this.#serverApplicationFilters && !this.#applicationCounts;
+    this.#usageFilters?.forEach((input) => { input.disabled = disabled; });
   }
 
   /**
@@ -73,9 +86,9 @@ export class ListFilters {
       for (const field of fields) {
         if (field instanceof HTMLInputElement && field.type === 'checkbox') {
           field.checked = this.#values.getAll(field.name).includes(field.value);
-          field.disabled = field.name === 'applications' && !this.#applicationCounts;
         } else { field.value = this.#values.get(field.name) ?? (field.name === 'order' ? 'new' : ''); }
       }
+      this.#updateUsageFilters();
       syncRange();
       dialog.showModal();
     });
@@ -118,8 +131,8 @@ export class ListFilters {
       const city = this.#values.get('city');
       if (city && (isDraft || !item.city?.toLowerCase().includes(city.toLowerCase()))) { return false; }
       const usage = this.#values.getAll('applications');
-      if (usage.length && this.#applicationCounts) {
-        const counts = isDraft ? undefined : this.#applicationCounts.get(item.id);
+      if (usage.length && (isDraft || this.#applicationCounts)) {
+        const counts = isDraft ? undefined : this.#applicationCounts?.get(item.id);
         const matchesNew = usage.includes('with') && (counts?.fresh ?? 0) > 0;
         if (!matchesNew && !(usage.includes('without') && !counts?.total)) { return false; }
       }

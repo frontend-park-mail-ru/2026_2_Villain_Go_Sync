@@ -63,3 +63,29 @@ test('сброс вакансии удаляет фильтр из адреса 
   await page.reload();
   await expect(field).toHaveValue('');
 });
+
+test('фильтры по откликам работают при недоступных счётчиках, в том числе с сортировкой по названию', async ({ page }) => {
+  const filters = [];
+  await page.route('**/api/**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname === '/api/employer/applications') { return route.fulfill({ status: 503 }); }
+    let data = [];
+    if (pathname === '/api/me') { data = { id: 8, role: 'employer' }; }
+    if (pathname === '/api/employer/vacancies') {
+      const usage = searchParams.get('applications');
+      filters.push(usage);
+      const matched = [{ id: 1, title: 'Инженер' }, { id: 2, title: 'Аналитик' }];
+      data = { items: usage === 'none' ? matched : [...matched, { id: 3, title: 'Разработчик' }], pagination: { next_cursor: null } };
+    }
+    return route.fulfill({ json: { data } });
+  });
+  await page.goto('/my/vacancies');
+  await expect(page.getByRole('link', { name: 'Разработчик' })).toBeVisible();
+  await page.getByRole('button', { name: 'Фильтры' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: 'Нет откликов' }).check();
+  await dialog.getByRole('combobox', { name: 'Сортировка' }).selectOption('title');
+  await dialog.getByRole('button', { name: 'Показать вакансии' }).click();
+  await expect(page.locator('.vacancy-card .card-link')).toHaveText(['Аналитик', 'Инженер']);
+  expect(filters).toEqual([null, 'none']);
+});
