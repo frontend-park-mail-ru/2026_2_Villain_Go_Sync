@@ -45,3 +45,21 @@ for (const role of ['employer', 'seeker']) {
     await expect(engineer).toBeVisible();
   });
 }
+
+test('сброс вакансии удаляет фильтр из адреса и не возвращается после перезагрузки', async ({ page }) => {
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === '/api/me' ? { id: 8, role: 'employer' }
+      : path === '/api/employer/vacancies' ? [{ id: 4, title: 'Аналитик' }, { id: 5, title: 'Инженер' }] : [];
+    return route.fulfill({ json: { data } });
+  });
+  await page.goto('/applicants?vacancy=4');
+  const field = page.getByRole('combobox', { name: 'Вакансия' });
+  await expect(field).toHaveValue('4');
+  await field.selectOption('5');
+  await expect(page).toHaveURL('/applicants?vacancy=5');
+  await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
+  await expect(page).toHaveURL('/applicants');
+  await page.reload();
+  await expect(field).toHaveValue('');
+});

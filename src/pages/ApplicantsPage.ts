@@ -283,6 +283,12 @@ export default class ApplicantsPage implements Page {
     const queryChanged = query !== this.#query;
 
     if (queryChanged || vacancy !== this.#vacancy || days !== this.#days) {
+      if (vacancy !== this.#vacancy) {
+        const url = new URL(location.href);
+        if (vacancy) { url.searchParams.set('vacancy', String(vacancy)); }
+        else { url.searchParams.delete('vacancy'); }
+        history.replaceState(history.state, '', url);
+      }
       this.#query = query;
       this.#vacancy = vacancy;
       this.#days = days;
