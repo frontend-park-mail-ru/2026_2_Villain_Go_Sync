@@ -92,7 +92,7 @@
           <p class="profile__caption" data-note-text {{#if editingNote}}hidden{{/if}}>{{#if note}}{{note}}{{else}}Заметка не добавлена{{/if}}</p>
           <form class="profile__note-form" data-note-form {{#unless editingNote}}hidden{{/unless}}>
             <label class="field">Заметка в этом браузере
-              <textarea class="field__input" name="note" maxlength="2000" rows="3">{{noteDraft}}</textarea>
+              <textarea class="field__input field__textarea" name="note" maxlength="2000" rows="3">{{noteDraft}}</textarea>
             </label>
             <p class="field__message" role="alert"></p>
             <div class="modal__actions">

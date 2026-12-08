@@ -139,6 +139,7 @@ test('работодатель открывает подробности отк�
   await page.goto('/applicants');
   await page.getByRole('button', { name: 'Быстрый просмотр' }).click();
   const preview = page.getByRole('dialog');
+  await expect(preview.getByRole('textbox', { name: 'Комментарий к этапу' })).toHaveCSS('resize', 'vertical');
   await expect(preview.getByText(/Начато рассмотрение/)).toBeVisible();
   await expect(preview.getByText('Резюме на рассмотрении')).toBeVisible();
   await preview.getByRole('button', { name: 'Закрыть' }).click();
@@ -152,7 +153,10 @@ test('работодатель открывает подробности отк�
   await expect(page.getByText(/Начато рассмотрение/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Редактировать заметку' }).click();
-  await page.getByRole('textbox', { name: 'Заметка в этом браузере' }).fill('Обсудить опыт работы с Go');
+  const note = page.getByRole('textbox', { name: 'Заметка в этом браузере' });
+  await expect(note).toHaveCSS('resize', 'vertical');
+  await expect(note).toHaveCSS('min-height', '88px');
+  await note.fill('Обсудить опыт работы с Go');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await page.reload();
   await expect(page.getByText('Обсудить опыт работы с Go')).toBeVisible();
