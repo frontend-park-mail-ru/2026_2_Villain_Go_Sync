@@ -25,11 +25,11 @@
       <h1 class="empty-state__title">{{error.title}}</h1>
       <p class="empty-state__text">{{error.text}}</p>
       {{#if error.canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{else}}
-        <a class="button button_secondary empty-state__button" href="/">Вернуться к вакансиям</a>
+        <a class="button empty-state__button" href="/">Вернуться к вакансиям</a>
       {{/if}}
     </div>
   </section>
@@ -53,7 +53,10 @@
           <p class="detail__salary">{{salary}}</p>
           {{#if conditions}}<p class="detail__subtitle">{{conditions}}</p>{{/if}}
           {{#if level}}<p class="detail__subtitle">Опыт: {{level}}</p>{{/if}}
-          {{#if vacancy.categories}}<div class="chips">{{#each vacancy.categories}}<span class="chip">{{this}}</span>{{/each}}</div>{{/if}}
+          {{#if published}}
+            <p class="detail__subtitle">Опубликована · <time datetime="{{vacancy.created_at}}">{{published}}</time></p>
+          {{/if}}
+          {{#if categories}}<div class="chips">{{#each categories}}<a class="chip" href="{{href}}">{{name}}</a>{{/each}}</div>{{/if}}
         </article>
         <section class="detail__card">
           <h2 class="detail__section-title">О вакансии</h2>
@@ -64,25 +67,24 @@
         {{#if vacancy.offer}}<section class="detail__card"><h2>Условия</h2><p class="detail__text">{{vacancy.offer}}</p></section>{{/if}}
         {{#if vacancy.work_hours}}<p>Рабочие часы · {{vacancy.work_hours}}</p>{{/if}}
         {{#if vacancy.office_address}}<p>Адрес офиса · {{vacancy.office_address}}</p>{{/if}}
-        {{#if vacancy.apply_until}}<p>Приём откликов до {{vacancy.apply_until}}</p>{{/if}}
+        {{#if deadline}}<p>Приём откликов до <time datetime="{{vacancy.apply_until}}">{{deadline}}</time></p>{{/if}}
       </div>
       {{#if showActions}}
         <aside class="detail__card detail__aside">
           <h2 class="detail__section-title">{{#if isOwner}}Отклики и кандидаты{{else}}Отклик на вакансию{{/if}}</h2>
-          {{#if published}}
-            <p class="detail__subtitle">Опубликована · {{published}}</p>
-          {{/if}}
           {{#if isOwner}}
-            <a class="button button_secondary" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
+            <a class="button" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
             <a class="button button_outline" href="/applicants?vacancy={{vacancy.id}}">Посмотреть отклики</a>
             <button class="button button_ghost" type="button" data-action="delete">Удалить вакансию</button>
+          {{else if deadlinePassed}}
+            <p class="detail__subtitle">Приём откликов завершён</p>
           {{else}}
             {{#if isGuest}}
-              <a class="button button_secondary" href="{{loginPath}}">Откликнуться</a>
+              <a class="button" href="{{loginPath}}">Откликнуться</a>
             {{else}}
-              <button class="button button_secondary" type="button" data-action="apply">Откликнуться</button>
+              <button class="button" type="button" data-action="apply">Откликнуться</button>
             {{/if}}
-            <p class="detail__subtitle">Выберите своё резюме и при желании добавьте сопроводительное письмо.</p>
+            <p class="detail__subtitle">Выберите своё резюме и при желании добавьте сопроводительное письмо</p>
             {{#unless isGuest}}<p class="detail__subtitle" data-applications-notice role="status" hidden></p>{{/unless}}
           {{/if}}
         </aside>

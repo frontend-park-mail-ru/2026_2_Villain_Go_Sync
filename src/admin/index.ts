@@ -152,7 +152,7 @@ async function loadOverrides(flag: OnlineConfFlag, version: number): Promise<voi
     overrideStatus.hidden = true;
   } catch {
     if (!dialog.open || version !== detailRequest) { return; }
-    overrideStatus.textContent = 'Не удалось загрузить персональные настройки.';
+    overrideStatus.textContent = 'Не удалось загрузить персональные настройки';
     overrideRetry.hidden = false;
   }
 }
@@ -226,8 +226,8 @@ async function removeKey(): Promise<void> {
     if (!(error instanceof ApiError) || error.status !== 404) {
       if (detailRequest === version && dialog.open) {
         deleteError.textContent = error instanceof ApiError && error.status === 403
-          ? 'У вас нет прав на удаление ключа.'
-          : 'Не удалось удалить ключ. Обновите каталог и повторите попытку.';
+          ? 'У вас нет прав на удаление ключа'
+          : 'Не удалось удалить ключ. Обновите каталог и повторите попытку';
         deleteError.hidden = false;
       }
       return;
@@ -243,7 +243,7 @@ async function removeKey(): Promise<void> {
   keys = keys.filter((entry) => entry.id !== key.id);
   refreshFilters();
   renderCatalog();
-  saveFeedback.textContent = 'Ключ удалён.';
+  saveFeedback.textContent = 'Ключ удалён';
 }
 
 /**
@@ -329,9 +329,9 @@ function showSavedKey(key: OnlineConfKey): void {
 
   const index = visibleKeys.findIndex((entry) => sameKey(entry, key));
   if (!allows('read', key)) {
-    saveFeedback.textContent = 'Ключ сохранён. Для просмотра требуется отдельное право.';
+    saveFeedback.textContent = 'Ключ сохранён. Для просмотра требуется отдельное право';
   } else {
-    saveFeedback.textContent = index < 0 ? 'Ключ сохранён. Он скрыт текущими фильтрами.' : 'Ключ сохранён.';
+    saveFeedback.textContent = index < 0 ? 'Ключ сохранён. Он скрыт текущими фильтрами' : 'Ключ сохранён';
   }
   const keyButton = rows.querySelector<HTMLButtonElement>(`[data-key-index="${index}"]`);
   if (keyButton) { keyButton.focus(); } else { createButton.focus({ preventScroll: true }); }

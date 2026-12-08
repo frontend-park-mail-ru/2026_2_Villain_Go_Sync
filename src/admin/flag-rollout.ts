@@ -76,14 +76,14 @@ function render(state: PanelState): void {
 
   if (running && rollout.due_at) {
     const due = dateFormat.format(new Date(rollout.due_at));
-    const approval = rollout.approved_by === null ? 'Нужно подтверждение.' : `Подтвердил пользователь #${rollout.approved_by}.`;
+    const approval = rollout.approved_by === null ? 'Нужно подтверждение' : `Подтвердил пользователь #${rollout.approved_by}`;
     status.textContent = `${rollout.policy_name} · следующий этап не раньше ${due}. ${approval}`;
   } else if (rollout?.status === 'completed') {
-    status.textContent = `${rollout.policy_name} · раскатка завершена.`;
+    status.textContent = `${rollout.policy_name} · раскатка завершена`;
   } else if (rollout?.status === 'canceled') {
-    status.textContent = `${rollout.policy_name} · раскатка остановлена.`;
+    status.textContent = `${rollout.policy_name} · раскатка остановлена`;
   } else {
-    status.textContent = flag.enabled ? 'Раскатка ещё не запущена.' : 'Включите флаг, чтобы запустить раскатку.';
+    status.textContent = flag.enabled ? 'Раскатка ещё не запущена' : 'Включите флаг, чтобы запустить раскатку';
   }
 }
 
@@ -107,7 +107,7 @@ async function refresh(state: PanelState): Promise<void> {
     render(state);
   } catch (error) {
     if (current !== state || state.read !== read) { return; }
-    state.readError = advancedError(error, 'Не удалось обновить состояние раскатки.');
+    state.readError = advancedError(error, 'Не удалось обновить состояние раскатки');
     renderError(state);
   } finally {
     if (state.read === read) { cancelRead(state); }
@@ -146,7 +146,7 @@ export function prepareRollout(flag?: OnlineConfFlag, actions?: Actions): void {
       if (state.loaded) { render(state); }
     }).catch((error: unknown) => {
       if (current !== state) { return; }
-      state.commandError = advancedError(error, 'Не удалось загрузить регламенты.');
+      state.commandError = advancedError(error, 'Не удалось загрузить регламенты');
       renderError(state);
     });
   }
@@ -168,7 +168,7 @@ async function change(state: PanelState, operation: () => Promise<Rollout>): Pro
     state.rollout = await operation();
   } catch (error) {
     if (current !== state) { return; }
-    state.commandError = advancedError(error, 'Не удалось изменить раскатку.');
+    state.commandError = advancedError(error, 'Не удалось изменить раскатку');
   } finally {
     state.busy = false;
     if (current === state) {
@@ -192,7 +192,7 @@ approve.addEventListener('click', () => {
 cancel.addEventListener('click', () => {
   const state = current;
   const rollout = state?.rollout;
-  if (state && rollout && window.confirm('Остановить переходы? Текущий процент сохранится.')) {
+  if (state && rollout && window.confirm('Остановить переходы? Текущий процент сохранится')) {
     void change(state, () => cancelRollout(rollout));
   }
 });

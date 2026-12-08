@@ -2,7 +2,7 @@ import { getEmployer, getSeeker, logout, profileImageURL, type Employer, type Se
 import { getCompanyInitial, getProfileInitials, mountImage, onProfileAvatarChange } from './profile-images';
 import { APP_NAME } from '../config';
 import { isProfileComplete } from '../profile-required';
-import { getCurrentUser, isAuthorized, onSessionChange } from '../session';
+import { getCurrentUser, onSessionChange } from '../session';
 import template from './Header.hbs';
 import { confirmAction } from './Modal';
 import { showToast } from './toast';
@@ -20,6 +20,7 @@ const EMPLOYER_LINKS = [
  */
 export default class Header {
   #container!: HTMLElement;
+  #isRestoring = false;
   #imageRequest: AbortController | null = null;
   #savedImageURL = '';
   #previewImageURL: string | null = null;
@@ -27,9 +28,11 @@ export default class Header {
   /**
    * Рисует шапку в контейнер и перерисовывает её при входе и выходе пользователя.
    * @param container Контейнер шапки.
+   * @param sessionRestoring Обещание проверки сессии, если страница запустилась раньше её завершения.
    */
-  render(container: HTMLElement): void {
+  render(container: HTMLElement, sessionRestoring: Promise<void> | null): void {
     this.#container = container;
+    this.#isRestoring = sessionRestoring !== null;
 
     document.addEventListener('click', (event) => {
       const target = event.target as Element;
@@ -47,12 +50,24 @@ export default class Header {
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        this.#setMenuOpen(false);
+      if (event.key !== 'Escape') { return; }
+      const menu = this.#container.querySelector<HTMLElement>('.header__menu');
+      if (!menu || menu.hidden) { return; }
+      const focusWasInMenu = menu.contains(document.activeElement);
+      this.#setMenuOpen(false);
+      if (focusWasInMenu) {
+        event.preventDefault();
+        this.#container.querySelector<HTMLButtonElement>('.header__avatar')?.focus();
       }
     });
 
-    onSessionChange(() => this.#update());
+    onSessionChange(() => {
+      if (!this.#isRestoring) { this.#update(); }
+    });
+    void sessionRestoring?.then(() => {
+      this.#isRestoring = false;
+      this.#update();
+    });
     onProfileAvatarChange((change, remote) => {
       const user = getCurrentUser();
       const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
@@ -76,19 +91,23 @@ export default class Header {
   }
 
   /**
-   * Рисует шапку для гостя или для вошедшего пользователя.
+   * Рисует общую навигацию и добавляет действия только после проверки сессии.
    */
   #update(): void {
-    // При неизвестной роли оставляем только общую навигацию.
-    const role = getCurrentUser()?.role;
+    const user = this.#isRestoring ? null : getCurrentUser();
+    const role = user?.role;
     const links = role === 'seeker' ? SEEKER_LINKS : role === 'employer' ? EMPLOYER_LINKS : LINKS;
 
     this.#savedImageURL = '';
     this.#previewImageURL = null;
-    this.#container.innerHTML = template({ appName: APP_NAME, links, isAuthorized: isAuthorized(), isCompany: role === 'employer' });
+    this.#container.innerHTML = template({
+      appName: APP_NAME, links, isRestoring: this.#isRestoring, isAuthorized: user !== null,
+      isGuest: !this.#isRestoring && user === null, isCompany: role === 'employer',
+    });
     const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
-    if (avatar) { this.#renderAvatar(avatar, role); }
     this.#imageRequest?.abort();
+    if (!avatar) { return; }
+    this.#renderAvatar(avatar, role);
     this.#imageRequest = new AbortController();
     void this.#loadImage(this.#imageRequest.signal);
   }

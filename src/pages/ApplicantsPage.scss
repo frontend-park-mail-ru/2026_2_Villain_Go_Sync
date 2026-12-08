@@ -24,7 +24,7 @@
 
   &__search {
     display: grid;
-    grid-template-columns: 3fr 7fr 1.7fr auto;
+    grid-template-columns: 3fr 7fr minmax(160px, 1.7fr) auto;
     align-items: flex-end;
     gap: 16px;
 

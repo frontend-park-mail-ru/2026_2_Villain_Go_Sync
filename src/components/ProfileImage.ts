@@ -78,7 +78,7 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       file = selected;
       previewUrl = url;
       renderPreview();
-      message.textContent = 'Изображение выбрано. Оно сохранится вместе с профилем.';
+      message.textContent = 'Изображение выбрано. Оно сохранится вместе с профилем';
     }, () => {
       if (reading === request && !signal.aborted) {
         message.textContent = 'Не удалось открыть изображение. Выберите другой файл';
@@ -94,14 +94,14 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
     file = savedUrl ? null : undefined;
     previewUrl = '';
     renderPreview();
-    message.textContent = savedUrl ? 'Изображение будет удалено при сохранении профиля.' : 'Выбор изображения отменён.';
+    message.textContent = savedUrl ? 'Изображение будет удалено при сохранении профиля' : 'Выбор изображения отменён';
   }, { signal });
   restore.addEventListener('click', () => {
     reading = null;
     file = undefined;
     previewUrl = '';
     renderPreview();
-    message.textContent = 'Изменение изображения отменено.';
+    message.textContent = 'Изменение изображения отменено';
   }, { signal });
 
   return {
@@ -132,7 +132,7 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       file = undefined;
       previewUrl = '';
       renderImage();
-      message.textContent = selected ? 'Изображение сохранено.' : 'Изображение удалено.';
+      message.textContent = selected ? 'Изображение сохранено' : 'Изображение удалено';
       notifyProfileAvatarChange({ ...user, url: savedUrl });
       return true;
     },

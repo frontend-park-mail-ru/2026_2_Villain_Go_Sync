@@ -18,7 +18,7 @@
     <div class="empty-state">
       <h1 class="empty-state__title">Не удалось загрузить отклик</h1>
       <p class="empty-state__text">{{error}}</p>
-      <button class="button button_secondary empty-state__button" type="button" data-action="retry">Повторить</button>
+      <button class="button empty-state__button" type="button" data-action="retry">Повторить</button>
     </div>
   {{else}}
     <header class="profile__card profile__identity">
@@ -59,8 +59,8 @@
       <div class="profile__column">
         <section class="profile__card">
           <h2 class="profile__section-title">Действия</h2>
-          <p class="profile__caption">Этап меняется только для этого отклика.</p>
-          <button class="button button_secondary" type="button" data-action="stage" data-stage="interview" {{#if isInterview}}disabled{{/if}}>Перевести на собеседование</button>
+          <p class="profile__caption">Этап меняется только для этого отклика</p>
+          <button class="button" type="button" data-action="stage" data-stage="interview" {{#if isInterview}}disabled{{/if}}>Перевести на собеседование</button>
           <button class="button button_outline" type="button" data-action="stage" data-stage="rejected" {{#if isRejected}}disabled{{/if}}>Отказать кандидату</button>
         </section>
         <section class="profile__card">
@@ -92,11 +92,11 @@
           <p class="profile__caption" data-note-text {{#if editingNote}}hidden{{/if}}>{{#if note}}{{note}}{{else}}Заметка не добавлена{{/if}}</p>
           <form class="profile__note-form" data-note-form {{#unless editingNote}}hidden{{/unless}}>
             <label class="field">Заметка в этом браузере
-              <textarea class="field__input" name="note" maxlength="2000" rows="3">{{noteDraft}}</textarea>
+              <textarea class="field__input field__textarea" name="note" maxlength="2000" rows="3">{{noteDraft}}</textarea>
             </label>
             <p class="field__message" role="alert"></p>
             <div class="modal__actions">
-              <button class="button button_secondary" type="submit">Сохранить</button>
+              <button class="button" type="submit">Сохранить</button>
               <button class="button button_outline" type="button" data-action="cancel-note">Отмена</button>
             </div>
           </form>

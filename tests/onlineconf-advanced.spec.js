@@ -101,7 +101,7 @@ test('админка создаёт регламент, запускает ра�
   await policy.getByLabel('Название').fill('Проверка вакансий');
   await policy.getByRole('button', { name: 'Добавить этап' }).click();
   await policy.getByRole('button', { name: 'Сохранить регламент' }).click();
-  await expect(policy.getByRole('status')).toHaveText('Регламент сохранён.');
+  await expect(policy.getByRole('status')).toHaveText('Регламент сохранён');
   expect(state.policies[0].steps.map(({ percentage }) => percentage)).toEqual([10, 55, 100]);
   await policy.getByRole('button', { name: 'Закрыть' }).click();
 
@@ -129,11 +129,11 @@ test('владелец создаёт группу и выдаёт право н
   await dialog.getByLabel('Название').fill('Релизная команда');
   await dialog.getByLabel('ID участников').fill('3, 5');
   await dialog.getByRole('button', { name: 'Сохранить группу' }).click();
-  await expect(dialog.getByRole('status')).toHaveText('Группа сохранена.');
+  await expect(dialog.getByRole('status')).toHaveText('Группа сохранена');
   expect(state.groups[0].member_ids).toEqual([3, 5]);
   await dialog.getByLabel('ID участников').fill('5');
   await dialog.getByRole('button', { name: 'Сохранить группу' }).click();
-  await expect(dialog.getByRole('status')).toHaveText('Группа сохранена.');
+  await expect(dialog.getByRole('status')).toHaveText('Группа сохранена');
   expect(state.lastGroupUpdate).toEqual({ name: 'Релизная команда', member_ids: [5], revision: 1 });
   await dialog.getByRole('button', { name: 'Права', exact: true }).click();
   await dialog.getByLabel('Кому').selectOption('group');
@@ -142,7 +142,7 @@ test('владелец создаёт группу и выдаёт право н
   await dialog.getByRole('combobox', { name: 'Ключ', exact: true }).selectOption('20');
   await dialog.getByLabel('Действие').selectOption('approve');
   await dialog.getByRole('button', { name: 'Выдать право' }).click();
-  await expect(dialog.getByRole('status')).toHaveText('Право выдано.');
+  await expect(dialog.getByRole('status')).toHaveText('Право выдано');
   await expect(dialog.locator('#grant-list')).toContainText('Релизная команда');
   expect(state.lastGrant).toEqual({ group_id: 40, key_id: 20, action: 'approve' });
 });
@@ -166,7 +166,7 @@ test('ограниченные права управляют действиям�
   await expect(editor.getByLabel('Принудительно исключить')).toBeHidden();
   await editor.getByLabel('Название').fill('delegated_flag');
   await editor.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(page.locator('#save-feedback')).toHaveText('Ключ сохранён. Для просмотра требуется отдельное право.');
+  await expect(page.locator('#save-feedback')).toHaveText('Ключ сохранён. Для просмотра требуется отдельное право');
   expect(state.lastFlagCreate?.rollout_percentage).toBe(0);
 });
 

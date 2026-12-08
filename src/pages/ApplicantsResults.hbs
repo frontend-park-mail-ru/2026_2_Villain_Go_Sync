@@ -2,7 +2,7 @@
   <div class="empty-state">
     <h2 class="empty-state__title">Не удалось загрузить отклики</h2>
     <p class="empty-state__text">{{error}}</p>
-    <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+    <button class="button empty-state__button" type="button" data-action="retry">
       Повторить
     </button>
   </div>
@@ -11,6 +11,7 @@
     <div class="skeleton applicants__count-skeleton" aria-hidden="true"></div>
   {{else}}
     <p class="applicants__count">Откликов по выбранным вакансиям: {{total}}</p>
+    {{#if boardHasMore}}<p class="applicants__count">В колонках показаны загруженные отклики</p>{{/if}}
   {{/if}}
   {{#if board}}
     {{#if boardStages}}
@@ -35,7 +36,7 @@
               {{#each cards}}
                 {{> "../components/ApplicantCard" changeStage=true}}
               {{else}}
-                <p class="pipeline__empty">На этом этапе пока нет откликов.</p>
+                <p class="pipeline__empty">{{#if @root.boardHasMore}}На этом этапе пока нет загруженных откликов{{else}}На этом этапе пока нет откликов{{/if}}</p>
               {{/each}}
             {{else}}
               {{#each cards}}
@@ -111,18 +112,17 @@
       {{/if}}
     </div>
   {{/if}}
-  {{{pagination}}}
 {{else if hasQuery}}
   <div class="empty-state">
     <h2 class="empty-state__title">По вашему запросу ничего не найдено</h2>
-    <p class="empty-state__text">Попробуйте изменить запрос.</p>
-    <button class="button button_secondary empty-state__button" type="button" data-action="reset">
+    <p class="empty-state__text">Попробуйте изменить запрос</p>
+    <button class="button empty-state__button" type="button" data-action="reset">
       Сбросить поиск
     </button>
   </div>
 {{else}}
   <div class="empty-state applicants__empty">
     <h2 class="empty-state__title">Пока нет откликов</h2>
-    <p class="empty-state__text">Когда соискатели откликнутся на ваши вакансии, они появятся здесь.</p>
+    <p class="empty-state__text">Когда соискатели откликнутся на ваши вакансии, они появятся здесь</p>
   </div>
 {{/if}}

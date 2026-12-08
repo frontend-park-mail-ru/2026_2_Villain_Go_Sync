@@ -1,7 +1,7 @@
 import './styles/main.scss';
 
 import { restoreSession } from './api';
-import { authReturnPath, ONLINECONF_PATH } from './auth-flow';
+import { authPath, authReturnPath, ONLINECONF_PATH } from './auth-flow';
 import Header from './components/Header';
 import { APP_NAME } from './config';
 import ApplicantPage from './pages/ApplicantPage';
@@ -39,20 +39,20 @@ function redirectAuthorized(): string | null {
  * @returns Путь страницы входа или `null`, если пользователь вошёл.
  */
 function redirectGuest(): string | null {
-  return isAuthorized() ? null : '/login';
+  return isAuthorized() ? null : authPath('/login', location.pathname + location.search + location.hash);
 }
 
 /**
  * @returns Куда перейти, если текущий пользователь не работодатель.
  */
 function redirectNonEmployer(): string | null {
-  if (!isAuthorized()) { return '/login'; }
+  if (!isAuthorized()) { return redirectGuest(); }
   return getCurrentUser()?.role === 'employer' ? null : '/';
 }
 
 /** @returns Куда перейти, если текущий пользователь не соискатель. */
 function redirectNonSeeker(): string | null {
-  if (!isAuthorized()) { return '/login'; }
+  if (!isAuthorized()) { return redirectGuest(); }
   return getCurrentUser()?.role === 'seeker' ? null : '/';
 }
 
@@ -86,14 +86,14 @@ async function startApplication(): Promise<void> {
     } catch {
       if (!isAuth) {
         const container = document.getElementById('page')!;
-        container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button button_secondary" type="button" data-session-retry>Повторить</button></section>';
+        container.innerHTML = '<section class="empty-state"><h1 class="empty-state__title">Не удалось проверить вход</h1><p class="empty-state__text">Проверьте соединение и повторите попытку</p><button class="button" type="button" data-session-retry>Повторить</button></section>';
         container.querySelector('button')!.addEventListener('click', () => { void startApplication(); }, { once: true });
         return;
       }
     }
   }
 
-  new Header().render(document.getElementById('header')!);
+  new Header().render(document.getElementById('header')!, sessionRestoring);
 
   const router = new Router(document.getElementById('page')!, { appName: APP_NAME });
 

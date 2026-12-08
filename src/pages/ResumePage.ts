@@ -90,7 +90,7 @@ export default class ResumePage implements Page {
       if (error instanceof ApiError && error.status === 401) {
         this.#container.innerHTML = template({ error: {
           title: 'Войдите, чтобы открыть резюме',
-          text: 'После входа вы вернётесь к этому резюме.',
+          text: 'После входа вы вернётесь к этому резюме',
           loginPath: authPath('/login', `/resumes/${this.#id}`),
         } });
       } else if (error instanceof ApiError && error.status === 404) {
@@ -142,7 +142,7 @@ export default class ResumePage implements Page {
 
     const isConfirmed = await confirmAction({
       title: 'Удалить резюме?',
-      text: 'Восстановить его после удаления не получится.',
+      text: 'Восстановить его после удаления не получится',
       confirmLabel: 'Удалить',
       cancelLabel: 'Отмена',
     });

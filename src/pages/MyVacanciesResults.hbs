@@ -24,7 +24,7 @@
   <div class="empty-state owner-list__empty">
     <h2 class="empty-state__title">Не удалось загрузить вакансии</h2>
     <p class="empty-state__text">{{error}}</p>
-    <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+    <button class="button empty-state__button" type="button" data-action="retry">
       Повторить
     </button>
   </div>
@@ -56,7 +56,10 @@
             </div>
           {{/if}}
           <div class="vacancy-card__footer">
-            {{#unless draftPath}}<p class="vacancy-card__salary{{#unless hasSalary}} vacancy-card__salary_empty{{/unless}}">{{salary}}</p>{{/unless}}
+            {{#unless draftPath}}
+              <p class="vacancy-card__applications" data-vacancy-applications="{{id}}" hidden></p>
+              <p class="vacancy-card__salary{{#unless hasSalary}} vacancy-card__salary_empty{{/unless}}">{{salary}}</p>
+            {{/unless}}
             <div class="vacancy-card__actions">
               <button
                 class="icon-button icon-button_delete"
@@ -70,14 +73,12 @@
         </article>
       {{/each}}
     </div>
-    {{! Разметку пагинации собирает компонент из номеров страниц, поэтому вставка без экранирования безопасна. }}
-    {{{pagination}}}
   </div>
 {{else if hasQuery}}
   <div class="empty-state">
     <h2 class="empty-state__title">По вашему запросу ничего не найдено</h2>
-    <p class="empty-state__text">Попробуйте изменить запрос или сбросить фильтры.</p>
-    <button class="button button_secondary empty-state__button" type="button" data-action="reset">
+    <p class="empty-state__text">Попробуйте изменить запрос или сбросить фильтры</p>
+    <button class="button empty-state__button" type="button" data-action="reset">
       Сбросить поиск и фильтры
     </button>
   </div>

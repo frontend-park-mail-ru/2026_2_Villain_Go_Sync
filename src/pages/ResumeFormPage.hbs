@@ -2,8 +2,8 @@
   <section class="form-page">
     <div class="empty-state">
       <h1 class="empty-state__title">Сначала заполните профиль</h1>
-      <p class="empty-state__text">Для создания резюме нужна информация о вас.</p>
-      <a class="button button_secondary" href="{{profilePath}}">Заполнить профиль</a>
+      <p class="empty-state__text">Для создания резюме нужна информация о вас</p>
+      <a class="button" href="{{profilePath}}">Заполнить профиль</a>
     </div>
   </section>
 {{else if isLoading}}
@@ -24,11 +24,11 @@
       <h1 class="empty-state__title">{{error.title}}</h1>
       <p class="empty-state__text">{{error.text}}</p>
       {{#if error.canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{else}}
-        <a class="button button_secondary empty-state__button" href="/resumes">К моим резюме</a>
+        <a class="button empty-state__button" href="/resumes">К моим резюме</a>
       {{/if}}
     </div>
   </section>
@@ -58,7 +58,7 @@
       </nav>
       <div class="editor__body">
         <div class="editor__panels">
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Определите желаемую должность, формат и условия работы." hidden>
+          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Определите желаемую должность, формат и условия работы" hidden>
             <h2>Желаемая работа</h2>
             <div class="field">
               <label class="field__label" for="resume-title">Название резюме *</label>
@@ -100,7 +100,7 @@
               <span class="field__message" aria-live="polite"></span>
             </label>
           </section>
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Добавьте опыт, достижения и образование." hidden>
+          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Добавьте опыт, достижения и образование" hidden>
             <h2>Опыт работы и образование</h2>
             <button type="button" class="button button_outline resume-profile-picker__trigger" data-profile-section="career">Выбрать опыт и образование из профиля</button>
             {{> "../components/EditorRecords" group="experience_items" label="Добавить место работы"}}
@@ -134,7 +134,7 @@
             </div>
 
           </section>
-          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Выберите навыки, добавьте информацию о себе и ссылки на портфолио." hidden>
+          <section class="editor__panel" tabindex="-1" data-panel data-instructions="Выберите навыки, добавьте информацию о себе и ссылки на портфолио" hidden>
             <h2>Навыки и информация о себе</h2>
             <button type="button" class="button button_outline resume-profile-picker__trigger" data-profile-section="skills">Выбрать навыки и проекты из профиля</button>
             {{> "../components/EditorRecords" group="projects" label="Добавить проект"}}
@@ -164,7 +164,7 @@
               <span class="field__message" aria-live="polite"></span>
             </label>
           </section>
-          <section class="editor__review-panels" aria-label="Предпросмотр резюме" tabindex="-1" data-panel data-instructions="Проверьте готовое резюме и при необходимости вернитесь к предыдущим этапам." hidden>
+          <section class="editor__review-panels" aria-label="Предпросмотр резюме" tabindex="-1" data-panel data-instructions="Проверьте готовое резюме и при необходимости вернитесь к предыдущим этапам" hidden>
             <section class="editor__panel">
               <h2>Желаемая работа</h2>
               <dl class="editor__review">
@@ -205,7 +205,7 @@
       </div>
       <div class="edit-form__actions editor__actions" data-resume-actions>
         <button type="button" class="button button_outline" data-back>← Назад</button>
-        <button type="submit" class="button button_secondary edit-form__submit">{{submitLabel}}</button>
+        <button type="submit" class="button edit-form__submit">{{submitLabel}}</button>
         {{#unless isEdit}}
           <button type="button" class="button button_outline" data-draft>Сохранить черновик</button>
         {{/unless}}
@@ -213,7 +213,7 @@
       </div>
       <div class="edit-form__actions editor__actions resume-profile-picker__actions" data-profile-actions hidden>
         <button type="button" class="button button_outline" data-profile-back>← Назад к форме</button>
-        <button type="button" class="button button_secondary" data-profile-apply disabled>Добавить выбранное в резюме</button>
+        <button type="button" class="button" data-profile-apply disabled>Добавить выбранное в резюме</button>
       </div>
     </form>
   </section>

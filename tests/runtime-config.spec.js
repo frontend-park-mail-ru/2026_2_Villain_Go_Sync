@@ -104,7 +104,7 @@ test('runtime-config меняет лимит и доступность публ�
   const title = page.locator('#vacancy-title');
   const notice = page.locator('[data-vacancy-creation-notice]');
   const publish = page.getByRole('button', { name: 'Опубликовать вакансию' });
-  await expect(hint).toHaveText('Выбрано 0 из 3.');
+  await expect(hint).toHaveText('Выбрано 0 из 3');
   await expect(trigger).toHaveText('Выберите направления');
   await expect(options).toHaveCount(0);
   await title.fill('Мой черновик');
@@ -117,7 +117,7 @@ test('runtime-config меняет лимит и доступность публ�
   const menu = await categories.locator('[data-category-options]').boundingBox();
   expect(menu.y).toBeGreaterThanOrEqual(0);
   expect(menu.y + menu.height).toBeLessThanOrEqual(page.viewportSize().height);
-  await expect(hint).toHaveText('Выбрано 3 из 3.');
+  await expect(hint).toHaveText('Выбрано 3 из 3');
   await expect(options.nth(3)).toBeDisabled();
   await options.nth(2).uncheck();
   await expect(options.nth(3)).toBeEnabled();
@@ -134,14 +134,14 @@ test('runtime-config меняет лимит и доступность публ�
   state.limit = 1;
   state.creation = false;
   await poll(page);
-  await expect(hint).toHaveText('Выбрано 3. Сократите число направлений до 1.');
+  await expect(hint).toHaveText('Выбрано 3. Сократите число направлений до 1');
   await expect(categories.getByRole('checkbox', { checked: true })).toHaveCount(3);
   await expect(title).toHaveValue('Мой черновик');
   await expect(notice).toHaveText('Создание вакансий временно недоступно');
   await expect(page.getByRole('button', { name: 'Далее →' })).toBeEnabled();
   await options.nth(1).uncheck();
   await options.nth(2).uncheck();
-  await expect(hint).toHaveText('Выбрано 1 из 1.');
+  await expect(hint).toHaveText('Выбрано 1 из 1');
   await openReview(page);
   await expect(publish).toBeDisabled();
 
@@ -187,7 +187,7 @@ test('выбранные направления восстанавливаютс
   await category.press('Escape');
   await page.getByRole('button', { name: 'Сохранить черновик' }).click();
   await page.reload();
-  await expect(page.locator('[data-category-hint]')).toHaveText('Выбрано 1 из 3.');
+  await expect(page.locator('[data-category-hint]')).toHaveText('Выбрано 1 из 3');
   await expect(trigger).toHaveText('Категория 2');
   await trigger.click();
   await expect(category).toBeChecked();
@@ -234,7 +234,7 @@ test('после выхода опрос останавливается, а сл
   await page.getByRole('button', { name: 'Меню профиля' }).click();
   await page.getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Выйти', exact: true }).click();
-  await expect(page).toHaveURL('/login');
+  await expect(page).toHaveURL('/login?next=%2Fmy%2Fvacancies');
   await page.clock.runFor(30_000);
   expect(state.polls).toEqual([5]);
 
@@ -242,7 +242,7 @@ test('после выхода опрос останавливается, а сл
   await page.locator('[name="email"]').fill('second@example.com');
   await page.locator('[name="password"]').fill('password');
   await page.locator('.auth__form [type="submit"]').click();
-  await page.getByRole('link', { name: 'Мои вакансии' }).click();
+  await expect(page).toHaveURL('/my/vacancies');
   await expect(create).toBeVisible();
   expect(state.polls).toEqual([5, 6]);
 });
