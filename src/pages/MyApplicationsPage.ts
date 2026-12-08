@@ -1,13 +1,11 @@
 import { getMyApplications, getVacancy, type SeekerApplication, type SeekerApplicationGroup } from '../api';
-import { applicationDate } from '../components/application-status';
+import { applicationDate, formatApplicationCount } from '../components/application-status';
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import type { Page } from '../router';
 import { seekerApplicationStatus } from './my-application-view';
 import template from './MyApplicationsPage.hbs';
 import resultsTemplate from './MyApplicationsResults.hbs';
 
-const plural = new Intl.PluralRules('ru');
-const countLabels = { one: 'отклик', few: 'отклика', many: 'откликов', other: 'откликов', zero: 'откликов', two: 'отклика' };
 const completedStatuses = new Set(['offer', 'rejected', 'accepted']);
 const SEARCH_DELAY = 250;
 
@@ -159,7 +157,7 @@ export default class MyApplicationsPage implements Page {
       : 'Отслеживайте этапы рассмотрения заявок в одном месте';
     this.#content.innerHTML = resultsTemplate({
       empty,
-      countLabel: `${count} ${countLabels[plural.select(count)]}`,
+      countLabel: formatApplicationCount(count),
       applications: applications.map((application) => ({
         ...application,
         companyInitial: getCompanyInitial(application.company_name),

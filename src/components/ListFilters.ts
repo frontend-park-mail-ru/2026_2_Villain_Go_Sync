@@ -22,6 +22,15 @@ export class ListFilters {
     this.#usageFilters?.forEach((input) => { input.disabled = false; });
   }
 
+  /**
+   * @param id Идентификатор записи.
+   * @returns Число откликов или `undefined`, пока данные недоступны.
+   */
+  getApplicationTotal(id: number): number | undefined {
+    if (!this.#applicationCounts) { return undefined; }
+    return this.#applicationCounts.get(id)?.total ?? 0;
+  }
+
   /** @returns Применены ли ограничения к выдаче. */
   get active(): boolean { return this.#values.size > 0; }
 

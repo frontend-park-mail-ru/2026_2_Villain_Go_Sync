@@ -526,6 +526,42 @@ test('при ошибке справочника каталог загружае
   await expect(categories.getByRole('button', { name: 'Финансы' })).toBeVisible();
 });
 
+test('карточки моих вакансий показывают число откликов со всех страниц API', async ({ page }) => {
+  const state = await mockAPI(page, 'employer');
+  state.documents = [
+    { id: 1, title: 'Аналитик' }, { id: 2, title: 'Инженер' }, { id: 3, title: 'Дизайнер' },
+  ];
+  const pending = Promise.withResolvers();
+  await page.route('**/api/employer/applications*', async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    const items = cursor
+      ? [{ application_id: 3, vacancy_id: 1, status: 'interview' }]
+      : [{ application_id: 1, vacancy_id: 1, status: 'created' }, { application_id: 2, vacancy_id: 2, status: 'rejected' }];
+    if (cursor) { await pending.promise; }
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: cursor ? null : 'next' } } } });
+  });
+
+  const card = (title) => page.locator('.vacancy-card_owner').filter({ has: page.getByRole('link', { name: title, exact: true }) });
+  const count = (title) => card(title).locator('[data-vacancy-applications]');
+  const link = page.getByRole('link', { name: 'Аналитик', exact: true });
+  try {
+    await page.goto('/my/vacancies');
+    await expect(link).toBeVisible();
+    await expect(count('Аналитик')).toBeHidden();
+    await link.focus();
+  } finally { pending.resolve(); }
+  await expect(count('Аналитик')).toHaveText('2 отклика');
+  await expect(count('Инженер')).toHaveText('1 отклик');
+  await expect(count('Дизайнер')).toHaveText('0 откликов');
+  await expect(link).toBeFocused();
+
+  const search = page.getByRole('searchbox', { name: 'Поиск по названию вакансии' });
+  await search.fill('Дизайнер');
+  await search.press('Enter');
+  await expect(card('Аналитик')).toHaveCount(0);
+  await expect(count('Дизайнер')).toHaveText('0 откликов');
+});
+
 for (const [role, resource, listPath, published] of [
   ['employer', 'vacancies', '/my/vacancies', 'Опубликована'],
   ['seeker', 'resumes', '/resumes', 'Опубликовано'],

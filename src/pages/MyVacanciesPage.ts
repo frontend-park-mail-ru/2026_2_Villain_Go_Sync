@@ -1,4 +1,5 @@
 import { ListFilters } from '../components/ListFilters';
+import { formatApplicationCount } from '../components/application-status';
 import { clearCreationDraft, getCreationDrafts } from '../components/creation-draft';
 import { getEmployerApplicants, deleteVacancy, getEmployerVacancies, type Vacancy } from '../api';
 import { confirmAction } from '../components/Modal';
@@ -112,6 +113,7 @@ export default class MyVacanciesPage implements Page {
         counts.set(item.vacancy_id, count);
       }
       this.#listFilters.setApplicationCounts(counts);
+      this.#updateApplicationCounts();
     } catch { /* Список документов доступен независимо от списка откликов. */ }
   }
 
@@ -160,7 +162,18 @@ export default class MyVacanciesPage implements Page {
       hasQuery: Boolean(query) || this.#listFilters.active,
       pagination: renderPagination(this.#page, pageCount),
     });
+    this.#updateApplicationCounts();
     this.#updateCreationAction();
+  }
+
+  /** Обновляет подписи откликов на отрисованных карточках. */
+  #updateApplicationCounts(): void {
+    for (const label of this.#content.querySelectorAll<HTMLElement>('[data-vacancy-applications]')) {
+      const count = this.#listFilters.getApplicationTotal(Number(label.dataset.vacancyApplications));
+      if (count === undefined) { continue; }
+      label.textContent = formatApplicationCount(count);
+      label.hidden = false;
+    }
   }
 
   /** Синхронизирует доступность создания без перерисовки списка и фильтров. */

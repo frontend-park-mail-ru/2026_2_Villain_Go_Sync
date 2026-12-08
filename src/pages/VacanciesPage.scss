@@ -330,6 +330,12 @@
       color: var(--color-text-muted);
     }
   }
+
+  &__applications {
+    margin: 0;
+    font-size: 14px;
+    color: var(--color-text-muted);
+  }
 }
 
 .vacancy-card:not(.vacancy-card_owner) .vacancy-card__title { min-height: 56px; }
