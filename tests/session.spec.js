@@ -94,6 +94,26 @@ test('вход по кнопке отклика возвращает к той �
   await expect(page.getByRole('heading', { name: 'Разработчик' })).toBeVisible();
 });
 
+test('вход возвращает работодателя к ссылке с фильтром откликов', async ({ page }) => {
+  let signedIn = false;
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/login') {
+      signedIn = true;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === '/api/refresh' || (path === '/api/me' && !signedIn)) { return route.fulfill({ status: 401 }); }
+    return route.fulfill({ json: { data: path === '/api/me' ? { id: 8, role: 'employer' } : [] } });
+  });
+  await page.goto('/applicants?vacancy=4');
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await page.locator('[name=email]').fill('sample@example.test');
+  await page.locator('[name=password]').fill('Password123');
+  await page.locator('.auth__form button[type=submit]').click();
+  await expect(page).toHaveURL('/applicants?vacancy=4');
+  await expect(page.getByRole('combobox', { name: 'Вакансия' })).toHaveValue('4');
+});
+
 for (const failure of [null, 'expired', 'csrf', 'forbidden']) {
   test(`сохранение профиля: ${failure ?? 'успех'}`, async ({ page, context }) => {
     const requests = [];

@@ -234,7 +234,7 @@ test('после выхода опрос останавливается, а сл
   await page.getByRole('button', { name: 'Меню профиля' }).click();
   await page.getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Выйти', exact: true }).click();
-  await expect(page).toHaveURL('/login');
+  await expect(page).toHaveURL('/login?next=%2Fmy%2Fvacancies');
   await page.clock.runFor(30_000);
   expect(state.polls).toEqual([5]);
 
@@ -242,7 +242,7 @@ test('после выхода опрос останавливается, а сл
   await page.locator('[name="email"]').fill('second@example.com');
   await page.locator('[name="password"]').fill('password');
   await page.locator('.auth__form [type="submit"]').click();
-  await page.getByRole('link', { name: 'Мои вакансии' }).click();
+  await expect(page).toHaveURL('/my/vacancies');
   await expect(create).toBeVisible();
   expect(state.polls).toEqual([5, 6]);
 });

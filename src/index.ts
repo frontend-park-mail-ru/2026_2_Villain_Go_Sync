@@ -1,7 +1,7 @@
 import './styles/main.scss';
 
 import { restoreSession } from './api';
-import { authReturnPath, ONLINECONF_PATH } from './auth-flow';
+import { authPath, authReturnPath, ONLINECONF_PATH } from './auth-flow';
 import Header from './components/Header';
 import { APP_NAME } from './config';
 import ApplicantPage from './pages/ApplicantPage';
@@ -39,20 +39,20 @@ function redirectAuthorized(): string | null {
  * @returns Путь страницы входа или `null`, если пользователь вошёл.
  */
 function redirectGuest(): string | null {
-  return isAuthorized() ? null : '/login';
+  return isAuthorized() ? null : authPath('/login', location.pathname + location.search + location.hash);
 }
 
 /**
  * @returns Куда перейти, если текущий пользователь не работодатель.
  */
 function redirectNonEmployer(): string | null {
-  if (!isAuthorized()) { return '/login'; }
+  if (!isAuthorized()) { return redirectGuest(); }
   return getCurrentUser()?.role === 'employer' ? null : '/';
 }
 
 /** @returns Куда перейти, если текущий пользователь не соискатель. */
 function redirectNonSeeker(): string | null {
-  if (!isAuthorized()) { return '/login'; }
+  if (!isAuthorized()) { return redirectGuest(); }
   return getCurrentUser()?.role === 'seeker' ? null : '/';
 }
 
