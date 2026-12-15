@@ -104,6 +104,7 @@ async function startApplication(): Promise<void> {
     .register('/vacancies/:id/edit', { title: 'Редактирование вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: afterSession(redirectNonEmployer) })
     .register('/applicants', { title: 'Отклики', page: ApplicantsPage, redirect: afterSession(redirectNonEmployer) })
     .register('/applicants/:id', { title: 'Отклик кандидата', page: ApplicantPage, redirect: afterSession(redirectNonEmployer) })
+    .register('/favorites', { title: 'Избранное', loadPage: () => import('./pages/FavoritesPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/applications', { title: 'Мои отклики', loadPage: () => import('./pages/MyApplicationsPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/applications/:id', { title: 'История отклика', loadPage: () => import('./pages/MyApplicationPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/vacancies', { title: 'Мои вакансии', page: MyVacanciesPage, redirect: afterSession(redirectNonEmployer) })
@@ -122,7 +123,7 @@ async function startApplication(): Promise<void> {
 
   // После входа или выхода страница перерисовывается: пропадают кнопки владельца, а гостя уводит на вход.
   onSessionChange(() => {
-    // Каталог не зависит от роли, и поздний ответ не должен стирать ввод в строке поиска.
+    // Состояние сердечек обновится отдельно, не сбрасывая поисковую строку.
     if (sessionRestoring && location.pathname === '/') { return; }
     router.refresh();
   });

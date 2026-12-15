@@ -24,10 +24,30 @@ registerRoute(new NavigationRoute(async (options) => {
 }, { denylist: [/^\/api(?:\/|\?|$)/, /^\/admin\/onlineconf(?:\/|\?|$)/] }));
 addRoute();
 
+// Статус избранного относится к сессии, а офлайн-каталог общий для всех пользователей.
+registerRoute(
+  ({ url }) => /^\/api\/vacancies(?:\/[1-9]\d*)?$/.test(url.pathname),
+  new NetworkFirst({
+    cacheName: PUBLIC_API_CACHE,
+    networkTimeoutSeconds: 3,
+    plugins: [{
+      async cacheWillUpdate({ response }) {
+        if (response.status !== 200) { return null; }
+        try {
+          const data = await response.clone().json();
+          return new Response(JSON.stringify(data, (key, value) => key === 'is_favorite' ? undefined : value), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        } catch { return null; }
+      },
+    }],
+  }),
+);
+
 // Для карточек компаний сохраняем только публичный ответ, запрошенный без cookie.
 registerRoute(
   ({ url, request }) => request.method === 'GET' && (
-    /^\/api\/(?:vacancies(?:\/[1-9]\d*)?|vacancy-categories)$/.test(url.pathname)
+    url.pathname === '/api/vacancy-categories'
     || (request.credentials === 'omit' && /^\/api\/employers\/[1-9]\d*$/.test(url.pathname))
   ),
   new NetworkFirst({ cacheName: PUBLIC_API_CACHE, networkTimeoutSeconds: 3 }),

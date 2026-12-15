@@ -1,5 +1,5 @@
 export const ONLINECONF_PATH = '/admin/onlineconf/';
-const returnRoutes = /^\/(?:profile(?:\/edit)?|my\/(?:vacancies|applications(?:\/[1-9]\d*)?)|applicants(?:\/[1-9]\d*)?|seekers\/[1-9]\d*|vacancies\/(?:new|[1-9]\d*(?:\/edit)?)|resumes(?:\/(?:new|[1-9]\d*(?:\/edit)?))?)\/?$/;
+const returnRoutes = /^\/(?:favorites|profile(?:\/edit)?|my\/(?:vacancies|applications(?:\/[1-9]\d*)?)|applicants(?:\/[1-9]\d*)?|seekers\/[1-9]\d*|vacancies\/(?:new|[1-9]\d*(?:\/edit)?)|resumes(?:\/(?:new|[1-9]\d*(?:\/edit)?))?)\/?$/;
 
 /** @returns Разрешённый адрес возврата после входа или регистрации. */
 export function authReturnPath(): string | null {

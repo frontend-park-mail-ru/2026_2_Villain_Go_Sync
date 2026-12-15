@@ -1,5 +1,6 @@
 {{#each vacancies}}
   <article class="vacancy-card">
+    {{> "../components/FavoriteButton"}}
     {{#if company}}
       <div class="vacancy-card__company">
         <span class="vacancy-card__logo" data-image-url="{{logoUrl}}" aria-hidden="true">{{companyInitial}}</span>
@@ -14,7 +15,11 @@
     {{#if tags.length}}
       <div class="vacancy-card__tags">
         {{#each tags}}
-          <button class="chip" type="button" data-card-category="{{this}}">{{this}}</button>
+          {{#if ../staticTags}}
+            <span class="chip">{{this}}</span>
+          {{else}}
+            <button class="chip" type="button" data-card-category="{{this}}">{{this}}</button>
+          {{/if}}
         {{/each}}
       </div>
     {{/if}}

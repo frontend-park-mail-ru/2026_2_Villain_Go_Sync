@@ -1,9 +1,8 @@
-import { conditions, workLabel } from '../components/work-options';
+import { bindFavoriteButtons } from '../components/FavoriteButton';
 import { ListFilters } from '../components/ListFilters';
-import { getCompanyInitial, mountCardImages } from '../components/profile-images';
-import { formatVacancyDeadline } from '../components/vacancy-deadline';
+import { mountCardImages } from '../components/profile-images';
+import { vacancyCard } from './vacancy-card';
 import { ApiError, getCachedVacancies, getVacancies, getVacanciesPage, getVacancyCategories, type Vacancy } from '../api';
-import { formatPublished, formatSalary } from '@hirenoon/format';
 import type { Page } from '../router';
 import template from './VacanciesPage.hbs';
 import categoryFiltersTemplate from './VacancyCategoryFilters.hbs';
@@ -55,6 +54,7 @@ export default class VacanciesPage implements Page {
   #activeSuggestion = -1;
   #categories!: HTMLElement;
   #results!: HTMLElement;
+  #syncFavorites!: () => void;
   #more!: HTMLElement;
   #moreButton!: HTMLButtonElement;
   #moreError!: HTMLElement;
@@ -77,6 +77,7 @@ export default class VacanciesPage implements Page {
     this.#moreButton = this.#more.querySelector<HTMLButtonElement>('button')!;
     this.#moreError = this.#more.querySelector<HTMLElement>('[role="status"]')!;
     this.#offlineStatus = container.querySelector<HTMLElement>('[data-offline-vacancies]')!;
+    this.#syncFavorites = bindFavoriteButtons(this.#results, this.#abortController.signal);
     this.#moreButton.addEventListener('click', () => this.#load(true));
 
     const searchForm = container.querySelector<HTMLFormElement>('.vacancies__search')!;
@@ -476,21 +477,7 @@ export default class VacanciesPage implements Page {
    * @param append Добавить карточки к текущему списку.
    */
   #renderList(items: Vacancy[], append: boolean): void {
-    const vacancies = items.map((vacancy) => {
-      const { id, title, salary_from: from, salary_to: to, currency, created_at: createdAt, company_name: company, logo_url: logoUrl } = vacancy;
-      return {
-        conditions: conditions(vacancy), tags: vacancy.categories, level: workLabel('experience_level', vacancy.experience_level),
-        deadline: formatVacancyDeadline(vacancy.apply_until),
-        company,
-        companyInitial: getCompanyInitial(company),
-        logoUrl,
-        id,
-        title,
-        salary: formatSalary(from, to, currency),
-        hasSalary: (from !== null && from !== undefined) || (to !== null && to !== undefined),
-        published: formatPublished(createdAt),
-      };
-    });
+    const vacancies = items.map(vacancyCard);
 
     const grid = append && this.#results.querySelector<HTMLElement>('.card-grid');
     if (grid) {
@@ -499,6 +486,7 @@ export default class VacanciesPage implements Page {
       const firstLink = this.#moreButton.matches(':focus-visible') ? batch.querySelector<HTMLAnchorElement>('.card-link') : null;
       mountCardImages(batch);
       grid.append(...batch.children);
+      this.#syncFavorites();
       this.#vacancies.push(...items);
       firstLink?.focus({ preventScroll: true });
       return;
@@ -508,6 +496,7 @@ export default class VacanciesPage implements Page {
       vacancies,
       hasQuery: Boolean(this.#query) || this.#selectedCategory !== null || this.#listFilters.active,
     });
+    this.#syncFavorites();
     mountCardImages(this.#results);
     this.#vacancies = items;
   }

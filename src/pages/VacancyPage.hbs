@@ -76,16 +76,19 @@
             <a class="button" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
             <a class="button button_outline" href="/applicants?vacancy={{vacancy.id}}">Посмотреть отклики</a>
             <button class="button button_ghost" type="button" data-action="delete">Удалить вакансию</button>
-          {{else if deadlinePassed}}
-            <p class="detail__subtitle">Приём откликов завершён</p>
           {{else}}
-            {{#if isGuest}}
+            {{#if deadlinePassed}}
+              <p class="detail__subtitle">Приём откликов завершён</p>
+            {{else if isGuest}}
               <a class="button" href="{{loginPath}}">Откликнуться</a>
             {{else}}
               <button class="button" type="button" data-action="apply">Откликнуться</button>
             {{/if}}
-            <p class="detail__subtitle">Выберите своё резюме и при желании добавьте сопроводительное письмо</p>
-            {{#unless isGuest}}<p class="detail__subtitle" data-applications-notice role="status" hidden></p>{{/unless}}
+            {{> "../components/FavoriteButton" id=vacancy.id title=vacancy.title isFavorite=vacancy.is_favorite detailed=true}}
+            {{#unless deadlinePassed}}
+              <p class="detail__subtitle">Выберите своё резюме и при желании добавьте сопроводительное письмо</p>
+              {{#unless isGuest}}<p class="detail__subtitle" data-applications-notice role="status" hidden></p>{{/unless}}
+            {{/unless}}
           {{/if}}
         </aside>
       {{/if}}

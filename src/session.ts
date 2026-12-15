@@ -60,9 +60,11 @@ export function setCurrentUser(user: SessionUser | null): void {
 /**
  * Подписывает на вход и выход пользователя.
  * @param listener Вызывается, когда пользователь вошёл или вышел.
+ * @param signal Завершает подписку при уходе со страницы.
  */
-export function onSessionChange(listener: () => void): void {
+export function onSessionChange(listener: () => void, signal?: AbortSignal): void {
   listeners.add(listener);
+  signal?.addEventListener('abort', () => listeners.delete(listener), { once: true });
 }
 
 /** Убирает подтверждённую сессию из всех открытых вкладок сайта. */

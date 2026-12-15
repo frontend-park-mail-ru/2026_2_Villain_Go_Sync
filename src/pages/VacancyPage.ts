@@ -1,3 +1,4 @@
+import { bindFavoriteButtons } from '../components/FavoriteButton';
 import { conditions, workLabel } from '../components/work-options';
 import { getMyApplications, ApiError, deleteVacancy, getSeekerResumes, getVacancy, type Vacancy } from '../api';
 import { openApplicationDialog } from '../components/ApplicationDialog';
@@ -21,6 +22,7 @@ export default class VacancyPage implements Page {
   #id: number;
   #abortController = new AbortController();
   #container!: HTMLElement;
+  #syncFavorites!: () => void;
   #isDeleting = false;
   #isApplying = false;
   #hasApplied = false;
@@ -43,6 +45,7 @@ export default class VacancyPage implements Page {
    */
   render(container: HTMLElement): void {
     this.#container = container;
+    this.#syncFavorites = bindFavoriteButtons(container, this.#abortController.signal);
 
     // Контейнер общий для всех страниц, поэтому обработчик снимается в destroy через signal.
     container.addEventListener(
@@ -132,6 +135,7 @@ export default class VacancyPage implements Page {
       salary: formatSalary(vacancy.salary_from, vacancy.salary_to, vacancy.currency),
       hasSalary: (vacancy.salary_from !== null && vacancy.salary_from !== undefined) || (vacancy.salary_to !== null && vacancy.salary_to !== undefined),
     });
+    this.#syncFavorites();
     this.#updateApplyButton();
     if (this.#checkingApplication) {
       try {

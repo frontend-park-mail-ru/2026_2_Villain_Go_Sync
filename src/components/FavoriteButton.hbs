@@ -1,0 +1,6 @@
+<button type="button" class="favorite-button{{#if detailed}} button button_outline{{/if}}"
+  data-favorite="{{id}}" data-title="{{title}}" data-company="{{company}}"
+  aria-pressed="{{#if isFavorite}}true{{else}}false{{/if}}" aria-label="Сохранить в избранное">
+  {{> "./Heart"}}
+  {{#if detailed}}<span>Сохранить в избранное</span>{{/if}}
+</button>
