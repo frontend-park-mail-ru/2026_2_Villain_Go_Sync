@@ -4,8 +4,50 @@
     <span aria-hidden="true">›</span>
     <span class="detail__breadcrumb-current" aria-current="page">{{#if application}}{{application.vacancy_title}}{{else}}Отклик{{/if}}</span>
   </nav>
-  {{#if loading}}
-    <p role="status">Загрузка отклика…</p>
+  {{#if skeletons}}
+    <span class="my-applications__loading-status" role="status">Загрузка отклика…</span>
+    <div class="my-application__panel my-application__summary" aria-hidden="true">
+      <div class="my-application__summary-heading">
+        <div class="application-skeleton__heading">
+          <div class="skeleton application-skeleton__title"></div>
+          <div class="skeleton application-skeleton__line"></div>
+        </div>
+        <span class="skeleton application-skeleton__status"></span>
+      </div>
+      <div class="my-application__fields my-application__fields_summary">
+        {{#each skeletons}}
+          <div class="application-skeleton__field">
+            <div class="skeleton application-skeleton__line application-skeleton__line_short"></div>
+            <div class="skeleton application-skeleton__line"></div>
+          </div>
+        {{/each}}
+      </div>
+    </div>
+    <div class="my-application__columns" aria-hidden="true">
+      <div class="my-application__panel">
+        <div class="my-application__section-title">История отклика</div>
+        <div class="my-application__timeline">
+          {{#each skeletons}}
+            <div class="my-application__event my-application__event_skeleton">
+              <div class="skeleton application-skeleton__line"></div>
+              <div class="skeleton application-skeleton__line application-skeleton__line_short"></div>
+              <div class="skeleton application-skeleton__line application-skeleton__line_wide"></div>
+            </div>
+          {{/each}}
+        </div>
+      </div>
+      <div class="my-application__panel">
+        <div class="my-application__section-title">Детали отклика</div>
+        <div class="my-application__fields">
+          {{#each skeletons}}
+            <div class="application-skeleton__field">
+              <div class="skeleton application-skeleton__line application-skeleton__line_short"></div>
+              <div class="skeleton application-skeleton__line application-skeleton__line_wide"></div>
+            </div>
+          {{/each}}
+        </div>
+      </div>
+    </div>
   {{else if notFound}}
     <div class="empty-state">
       <h1 class="empty-state__title">Отклик не найден</h1>

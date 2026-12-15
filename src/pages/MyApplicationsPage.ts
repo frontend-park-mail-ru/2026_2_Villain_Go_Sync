@@ -24,6 +24,7 @@ export default class MyApplicationsPage implements Page {
   #requestedLogos = new Set<number>();
   #logoObserver?: IntersectionObserver;
   #content!: HTMLElement;
+  #loadingStatus!: HTMLElement;
   #filters!: HTMLElement;
   #search!: HTMLInputElement;
   #description!: HTMLElement;
@@ -34,6 +35,7 @@ export default class MyApplicationsPage implements Page {
   render(container: HTMLElement): void {
     container.innerHTML = template();
     this.#content = container.querySelector<HTMLElement>('[data-application-results]')!;
+    this.#loadingStatus = container.querySelector<HTMLElement>('[data-application-loading]')!;
     this.#filters = container.querySelector<HTMLElement>('[data-application-filters]')!;
     this.#search = this.#filters.querySelector<HTMLInputElement>('input')!;
     const saved = history.state?.myApplications;
@@ -101,10 +103,11 @@ export default class MyApplicationsPage implements Page {
       this.#request = new AbortController();
       this.#results.reset();
       this.#requestedLogos.clear();
-      this.#content.innerHTML = resultsTemplate({ loading: true });
+      this.#setEmpty(false);
+      this.#content.innerHTML = resultsTemplate({ skeletons: Array.from({ length: 6 }) });
     } else { this.#more.update(true, true); }
     const { signal } = this.#request!;
-    this.#loading = true;
+    this.#setLoading(true);
     const query = this.#search.value.trim();
     const statusGroup = this.#filter;
     const filtered = Boolean(query) || statusGroup !== 'all';
@@ -137,8 +140,15 @@ export default class MyApplicationsPage implements Page {
       if (append) { this.#more.update(true, false, true); }
       else { this.#content.innerHTML = resultsTemplate({ error: true }); }
     } finally {
-      if (!signal.aborted) { this.#loading = false; }
+      if (!signal.aborted) { this.#setLoading(false); }
     }
+  }
+
+  /** @param loading Выполняется ли запрос откликов. */
+  #setLoading(loading: boolean): void {
+    this.#loading = loading;
+    this.#content.ariaBusy = String(loading);
+    this.#loadingStatus.textContent = loading ? 'Загрузка откликов…' : '';
   }
 
   /**
@@ -185,6 +195,14 @@ export default class MyApplicationsPage implements Page {
     mountCardImages(this.#content);
   }
 
+  /** @param empty Нет ни одного отклика без учёта фильтров. */
+  #setEmpty(empty: boolean): void {
+    this.#filters.hidden = empty;
+    this.#description.textContent = empty
+      ? 'Здесь будут храниться отклики и изменения их статусов'
+      : 'Отслеживайте этапы рассмотрения заявок в одном месте';
+  }
+
   /**
    * Показывает результаты и сохраняет доступ к фильтрам при пустой выдаче.
    * @param applications Отклики, которые нужно показать.
@@ -193,10 +211,7 @@ export default class MyApplicationsPage implements Page {
   #renderResults(applications: SeekerApplication[], filtered: boolean): void {
     const count = this.#results.total ?? applications.length;
     const empty = !filtered && applications.length === 0 && !this.#results.nextCursor;
-    this.#filters.hidden = empty;
-    this.#description.textContent = empty
-      ? 'Здесь будут храниться отклики и изменения их статусов'
-      : 'Отслеживайте этапы рассмотрения заявок в одном месте';
+    this.#setEmpty(empty);
     this.#content.innerHTML = resultsTemplate({
       empty,
       countLabel: formatApplicationCount(count),
