@@ -59,6 +59,8 @@ export interface VacancyFields extends WorkPreferences {
  * Вакансия в том виде, в котором её отдаёт бэкенд.
  */
 export interface Vacancy extends VacancyFields {
+  /** Статус избранного в каталоге и карточке текущего соискателя. */
+  is_favorite?: boolean;
   categories?: string[];
   apply_until?: string | null;
   updated_at?: string;
@@ -805,6 +807,22 @@ export async function getVacancies({ signal, employerId }: { signal?: AbortSigna
  */
 export async function getVacancy(id: number, { signal }: { signal?: AbortSignal } = {}): Promise<Vacancy> {
   return toVacancy(await request('GET', `/vacancies/${id}`, { signal }));
+}
+
+/**
+ * @param signal Сигнал ухода со страницы.
+ * @returns Все страницы избранного от последних добавленных к более ранним.
+ */
+export function getFavoriteVacancies(signal: AbortSignal): Promise<Vacancy[]> {
+  return getList('/favorites/vacancies', signal);
+}
+
+/**
+ * @param id Идентификатор вакансии.
+ * @param saved Добавить вакансию в избранное или убрать из него.
+ */
+export async function setFavorite(id: number, saved: boolean): Promise<void> {
+  await request(saved ? 'PUT' : 'DELETE', `/favorites/vacancies/${id}`);
 }
 
 /**

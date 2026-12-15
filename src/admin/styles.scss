@@ -1,4 +1,5 @@
 @use '../styles/fonts';
+@use '../styles/mixins' as *;
 
 :root {
   --canvas: #f9f7f5;
@@ -235,10 +236,10 @@ a { color: inherit; }
 
 .scope-label { color: var(--muted); font-size: .875rem; font-weight: 500; }
 .scope-filter select {
-  appearance: none;
   min-width: 145px;
-  padding: 8px 34px 8px 12px;
-  background: var(--surface) url('/images/chevron-down.svg') right 11px center / 14px no-repeat;
+  padding: 8px 12px;
+  background-color: var(--surface);
+  @include select-arrow;
 }
 
 .search input, .scope-filter select {
@@ -648,9 +649,7 @@ a { color: inherit; }
   }
 
   select {
-    appearance: none;
-    padding-right: 30px;
-    background: var(--surface) url('/images/chevron-down.svg') right 10px center / 14px no-repeat;
+    @include select-arrow;
   }
 
   textarea { resize: vertical; }

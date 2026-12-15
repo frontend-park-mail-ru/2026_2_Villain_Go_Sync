@@ -98,7 +98,7 @@ test('РК2: отправка отклика с выбранным резюме'
   state.documents = [{ id: 9, employer_id: 4, seeker_id: 5, title: 'Frontend', company_name: 'Компания', salary_from: null, salary_to: null }];
   await page.goto('/vacancies/9');
   await expect(page.getByRole('button', { name: 'Откликнуться', exact: true })).toBeVisible();
-  await expect(page.locator('[data-favorite]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Сохранить в избранное' })).toBeVisible();
   await page.getByRole('button', { name: 'Откликнуться', exact: true }).click();
   await page.locator('[name="coverLetter"]').fill('Здравствуйте!');
   await page.getByRole('dialog').getByRole('button', { name: 'Откликнуться', exact: true }).click();
@@ -159,8 +159,8 @@ test('каталог фильтрует вакансии по зарплате �
   await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
   await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
   await expect(page.locator('.vacancy-card')).toHaveCount(2);
-  await expect(page.getByText('Избранное', { exact: true })).toHaveCount(0);
-  await expect(page.locator('[data-favorite]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Избранное' })).toBeVisible();
+  await expect(page.locator('[data-favorite]')).toHaveCount(2);
 });
 
 test('сохранённый черновик доступен из новой вкладки того же аккаунта', async ({ page, context }) => {
