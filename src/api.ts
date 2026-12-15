@@ -809,12 +809,31 @@ export async function getVacancy(id: number, { signal }: { signal?: AbortSignal 
   return toVacancy(await request('GET', `/vacancies/${id}`, { signal }));
 }
 
+/** Вакансия с личной заметкой текущего соискателя. */
+export interface FavoriteVacancy extends Vacancy {
+  note: string | null;
+}
+
 /**
  * @param signal Сигнал ухода со страницы.
  * @returns Все страницы избранного от последних добавленных к более ранним.
  */
-export function getFavoriteVacancies(signal: AbortSignal): Promise<Vacancy[]> {
+export function getFavoriteVacancies(signal: AbortSignal): Promise<FavoriteVacancy[]> {
   return getList('/favorites/vacancies', signal);
+}
+
+/**
+ * @param id Идентификатор вакансии в избранном.
+ * @param note Текст заметки или null для удаления.
+ * @param signal Сигнал ухода со страницы.
+ */
+export async function setFavoriteNote(id: number, note: string | null, signal: AbortSignal): Promise<void> {
+  const path = `/favorites/vacancies/${id}/note`;
+  if (note === null) {
+    await request('DELETE', path, { signal });
+  } else {
+    await request('PUT', path, { body: { body: note }, signal });
+  }
 }
 
 /**

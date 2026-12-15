@@ -11,7 +11,7 @@ const vacancies = [
  * @returns {Promise<object>} Изменяемое состояние сервера.
  */
 async function mockCatalog(page, role = 'seeker') {
-  const state = { role, id: 5, unavailable: false, favorites: new Map(), writes: [], cursors: [], detailRequests: 0 };
+  const state = { role, id: 5, unavailable: false, favorites: new Map(), notes: new Map(), writes: [], cursors: [], detailRequests: 0 };
   await page.context().route('**/api/**', (route) => {
     const { pathname: path, searchParams } = new URL(route.request().url());
     const method = route.request().method();
@@ -32,9 +32,18 @@ async function mockCatalog(page, role = 'seeker') {
       state.cursors.push(cursor);
       const offset = cursor === 'next+/=' ? 1 : 0;
       const items = ids.slice(offset, offset + 1).map((id) => ({
-        ...catalog.find((item) => item.id === id), favorited_at: '2026-12-15T12:00:00Z',
+        ...catalog.find((item) => item.id === id), favorited_at: '2026-12-15T12:00:00Z', note: state.notes.get(id) ?? null,
       }));
       data = { items, pagination: { total: ids.length, next_cursor: offset + 1 < ids.length ? 'next+/=' : null } };
+    } else if (/^\/api\/favorites\/vacancies\/\d+\/note$/.test(path)) {
+      const id = Number(path.split('/').at(-2));
+      const body = route.request().postDataJSON();
+      state.writes.push({ method, id, body, csrf: route.request().headers()['x-csrf-token'] });
+      if (state.unavailable) { return route.fulfill({ status: 503 }); }
+      if (method === 'PUT') { state.notes.set(id, body.body); }
+      else if (method === 'DELETE') { state.notes.delete(id); }
+      else { return route.fulfill({ status: 405 }); }
+      return route.fulfill({ status: 204 });
     } else if (/^\/api\/favorites\/vacancies\/\d+$/.test(path)) {
       const id = Number(path.split('/').at(-1));
       state.writes.push({ method, id, csrf: route.request().headers()['x-csrf-token'] });
@@ -98,6 +107,92 @@ test('избранное на телефоне открывает карточк
   await expect(page.getByRole('button', { name: 'Сохранить в избранное' })).toBeVisible();
   await page.getByRole('link', { name: 'Избранное' }).click();
   await expect(page.getByText('В избранном пока нет вакансий')).toBeVisible();
+});
+
+test('редактор личной заметки проверяет длину и сбрасывает текст без сохранения', async ({ page }) => {
+  const state = await mockCatalog(page);
+  state.favorites.set(5, [8, 9]);
+  await page.goto('/favorites');
+  const edit = page.getByRole('button', { name: 'Редактировать заметку' });
+  await expect(edit).toHaveCount(2);
+  await edit.first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Go-разработчик · ТехНова');
+  const note = dialog.getByRole('textbox', { name: 'Личная заметка' });
+  await expect(dialog.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+  await note.fill('Я'.repeat(1001));
+  await expect(note).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+  await note.fill('Я'.repeat(999) + '🙂');
+  await expect(dialog.locator('.field__counter')).toHaveText('1000 / 1000 символов');
+  await expect(note).toHaveAttribute('aria-invalid', 'false');
+  await expect(dialog.getByRole('button', { name: 'Сохранить' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await edit.last().click();
+  await expect(dialog).toContainText('Аналитик · Данные');
+  await expect(note).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(state.writes).toEqual([]);
+});
+
+test('заметка сохраняется, загружается с избранным и удаляется отдельно от вакансии', async ({ page }) => {
+  const state = await mockCatalog(page);
+  state.favorites.set(5, [8, 9]);
+  await page.addInitScript(() => { document.cookie = 'csrf_token=note-token; path=/'; });
+  await page.goto('/favorites');
+  const edit = page.locator('[data-edit-note="9"]');
+  const preview = page.locator('.vacancy-note__text').last();
+  const note = page.getByRole('textbox', { name: 'Личная заметка' });
+  const save = page.getByRole('button', { name: 'Сохранить', exact: true });
+  const text = 'Уточнить <b>график</b>\nи условия';
+  await edit.click();
+  await note.fill(text);
+  await save.click();
+  await expect(preview).toHaveText(text);
+  await expect(preview.locator('b')).toHaveCount(0);
+  await page.reload();
+  await expect(preview).toHaveText(text);
+  const heights = await page.locator('.vacancy-note').evaluateAll((blocks) => blocks.map((block) => block.offsetHeight));
+  expect(heights[0]).toBe(heights[1]);
+  await edit.click();
+  await expect(note).toHaveValue(text);
+  await expect(save).toBeDisabled();
+  await note.fill('Позвонить завтра');
+  await save.click();
+  await expect(preview).toHaveText('Позвонить завтра');
+  await edit.click();
+  await note.fill('   ');
+  await page.getByRole('button', { name: 'Удалить заметку' }).click();
+  await expect(preview).toBeEmpty();
+  await page.reload();
+  await expect(edit).toBeVisible();
+  await expect(preview).toBeEmpty();
+  expect(state.writes).toEqual([
+    { method: 'PUT', id: 9, body: { body: text }, csrf: 'note-token' },
+    { method: 'PUT', id: 9, body: { body: 'Позвонить завтра' }, csrf: 'note-token' },
+    { method: 'DELETE', id: 9, body: null, csrf: 'note-token' },
+  ]);
+});
+
+test('при ошибке записи заметки остаются исходный текст карточки и черновик редактора', async ({ page }) => {
+  const state = await mockCatalog(page);
+  state.favorites.set(5, [8]);
+  state.notes.set(8, 'Старая заметка');
+  await page.goto('/favorites');
+  await page.locator('[data-edit-note="8"]').click();
+  const note = page.getByRole('textbox', { name: 'Личная заметка' });
+  const save = page.getByRole('button', { name: 'Сохранить', exact: true });
+  state.unavailable = true;
+  await note.fill('Новая заметка');
+  await save.click();
+  await expect(page.getByText('Не удалось сохранить заметку', { exact: false })).toBeVisible();
+  await expect(note).toHaveValue('Новая заметка');
+  await expect(page.locator('.vacancy-note__text')).toHaveText('Старая заметка');
+  state.unavailable = false;
+  await save.click();
+  await expect(page.locator('.vacancy-note__text')).toHaveText('Новая заметка');
 });
 
 test('гость входит из карточки, работодатель не имеет доступа к избранному', async ({ page }) => {

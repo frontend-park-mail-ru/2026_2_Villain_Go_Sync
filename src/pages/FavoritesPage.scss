@@ -47,6 +47,9 @@
 .favorites {
   gap: 16px;
 
+  .vacancy-card:not(.catalog-loading) { min-height: 406px; }
+  .vacancy-card__date { border: 0; padding-top: 0; }
+
   .vacancy-card__tags .chip {
     max-width: 100%;
     height: auto;
@@ -64,10 +67,60 @@
   }
 }
 
+.vacancy-note {
+  position: relative;
+  z-index: 1;
+  margin: 8px -24px -16px;
+  padding: 14px 52px 8px 16px;
+  background: var(--color-accent-soft);
+  border-radius: 0 0 var(--radius) var(--radius);
+  font-size: 14px;
+  line-height: 20px;
+
+  strong { font-weight: 600; }
+
+  &__text {
+    display: -webkit-box;
+    height: 2lh;
+    overflow: hidden;
+    margin: 6px 0 0;
+    color: var(--color-text-muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .icon-button.vacancy-note__edit {
+    --icon: url('/images/edit.svg');
+    position: absolute;
+    top: 4px;
+    right: 6px;
+
+    &::before { width: 16px; height: 16px; }
+    &:hover { background: var(--color-surface); }
+  }
+}
+
 .favorite-dialog {
   width: 560px;
   overflow-wrap: anywhere;
 
+  &_note {
+    width: 600px;
+    .modal__button { width: auto; min-width: 160px; }
+  }
+  &__name { margin: 0; }
+  &__hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--color-text-muted);
+  }
+
+  .field__textarea { height: 160px; }
   &::backdrop { background: rgb(45 35 36 / 28%); }
   .modal__content { gap: 16px; }
   .modal__title { font-size: 24px; line-height: 32px; }
@@ -90,5 +143,6 @@
     .modal__content { padding: 20px; }
     .modal__title { font-size: 20px; line-height: 28px; }
     .auth__submit { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .modal__actions .button { flex: auto; width: auto; padding-inline: 12px; }
   }
 }
