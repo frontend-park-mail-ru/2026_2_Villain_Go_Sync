@@ -1,4 +1,5 @@
 import { bindFavoriteButtons } from '../components/FavoriteButton';
+import { hasUnsavedNote } from '../components/FavoriteNote';
 import { ListFilters } from '../components/ListFilters';
 import { mountCardImages } from '../components/profile-images';
 import { vacancyCard } from './vacancy-card';
@@ -32,6 +33,7 @@ function matchesCategory(vacancy: Vacancy, category: string): boolean {
  * Главная страница — лента вакансий.
  */
 export default class VacanciesPage implements Page {
+  hasUnsavedChanges = hasUnsavedNote;
   #abortController = new AbortController();
   #vacancies: Vacancy[] = [];
   #legacyVacancies: Vacancy[] | null = null;

@@ -1,4 +1,5 @@
 import { bindFavoriteButtons } from '../components/FavoriteButton';
+import { hasUnsavedNote } from '../components/FavoriteNote';
 import { conditions, workLabel } from '../components/work-options';
 import { getMyApplications, ApiError, deleteVacancy, getSeekerResumes, getVacancy, type Vacancy } from '../api';
 import { openApplicationDialog } from '../components/ApplicationDialog';
@@ -18,6 +19,7 @@ import template from './VacancyPage.hbs';
  * для остальных — с кнопкой отклика.
  */
 export default class VacancyPage implements Page {
+  hasUnsavedChanges = hasUnsavedNote;
   #router: Router;
   #id: number;
   #abortController = new AbortController();

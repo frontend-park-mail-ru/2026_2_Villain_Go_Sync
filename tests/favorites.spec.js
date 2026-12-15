@@ -64,11 +64,13 @@ test('избранное синхронизируется с каталогом 
   const button = page.locator('[data-favorite="8"]');
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Не сейчас' }).click();
   await page.getByRole('link', { name: 'Go-разработчик' }).click();
   await expect(page.getByRole('button', { name: 'Убрать из избранного' })).toBeVisible();
   await page.goto('/vacancies/9');
   await page.getByRole('button', { name: 'Сохранить в избранное' }).click();
   await expect(page.locator('[data-favorite="9"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
   const beforeFavorites = state.detailRequests;
   await page.getByRole('link', { name: 'Избранное' }).click();
   await expect(page.locator('.vacancy-card')).toHaveCount(2);
@@ -109,10 +111,46 @@ test('избранное на телефоне открывает карточк
   await expect(page.getByText('В избранном пока нет вакансий')).toBeVisible();
 });
 
+test('после добавления в избранное редактор открывается сразу, при удалении не появляется', async ({ page }) => {
+  const state = await mockCatalog(page);
+  await page.goto('/');
+  const heart = page.locator('[data-favorite="8"]');
+  const dialog = page.getByRole('dialog', { name: 'Добавить заметку' });
+  await heart.click();
+  await expect(dialog).toContainText('Вакансия добавлена в избранное. Заметка видна только вам.');
+  await page.keyboard.press('Escape');
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await heart.click();
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog).toHaveCount(0);
+  await heart.click();
+  await expect(dialog).toContainText('Go-разработчик · ТехНова');
+  await dialog.getByRole('textbox').fill('Спросить про график');
+  await dialog.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL('/');
+  expect(state.notes.get(8)).toBe('Спросить про график');
+  await page.getByRole('link', { name: 'Избранное' }).click();
+  await expect(page.locator('.vacancy-note__text')).toHaveText('Спросить про график');
+});
+
+test('на телефоне предложение в вакансии открывает редактор, отмена сохраняет избранное', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  const state = await mockCatalog(page);
+  await page.goto('/vacancies/9');
+  await page.locator('[data-favorite="9"]').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Аналитик · Данные');
+  await dialog.getByRole('button', { name: 'Не сейчас' }).click();
+  await expect(page.locator('[data-favorite="9"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(state.writes).toHaveLength(1);
+});
+
 test('редактор личной заметки проверяет длину и сбрасывает текст без сохранения', async ({ page }) => {
   const state = await mockCatalog(page);
   state.favorites.set(5, [8, 9]);
   await page.goto('/favorites');
+  await expect(page.getByRole('button', { name: 'Добавить заметку' })).toHaveCount(0);
   const edit = page.getByRole('button', { name: 'Редактировать заметку' });
   await expect(edit).toHaveCount(2);
   await edit.first().click();
@@ -151,6 +189,7 @@ test('заметка сохраняется, загружается с избр�
   await note.fill(text);
   await save.click();
   await expect(preview).toHaveText(text);
+  await expect(edit).toHaveAccessibleName('Редактировать заметку');
   await expect(preview.locator('b')).toHaveCount(0);
   await page.reload();
   await expect(preview).toHaveText(text);
@@ -166,6 +205,7 @@ test('заметка сохраняется, загружается с избр�
   await note.fill('   ');
   await page.getByRole('button', { name: 'Удалить заметку' }).click();
   await expect(preview).toBeEmpty();
+  await expect(edit).toHaveAccessibleName('Редактировать заметку');
   await page.reload();
   await expect(edit).toBeVisible();
   await expect(preview).toBeEmpty();
@@ -205,6 +245,7 @@ test('гость входит из карточки, работодатель н
   await dialog.getByLabel('Электронная почта').fill('user@example.org');
   await dialog.getByLabel('Пароль', { exact: true }).fill('example');
   await dialog.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Не сейчас' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   state.role = 'employer';
@@ -220,6 +261,7 @@ test('ошибка загрузки избранного не стирает с�
   await page.goto('/');
   await page.locator('[data-favorite="8"]').click();
   await expect(page.locator('[data-favorite="8"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Не сейчас' }).click();
   state.unavailable = true;
   await page.getByRole('link', { name: 'Избранное' }).click();
   await expect(page.getByText('Не удалось загрузить вакансии')).toBeVisible();
@@ -236,8 +278,11 @@ test('изменения в другой вкладке обновляют се�
   await catalog.goto('/');
   const button = catalog.locator('[data-favorite="8"]');
   await button.click();
+  await expect(catalog.getByRole('dialog', { name: 'Добавить заметку' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Убрать из избранного' }).click();
   await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(catalog.getByRole('dialog')).toHaveCount(0);
 });
 
 test('прямой переход гостя в избранное возвращает к списку после авторизации', async ({ page }) => {
@@ -266,6 +311,7 @@ test('сервер определяет избранное, при отказе 
   state.unavailable = true;
   await first.click();
   await expect(page.getByText('Не удалось изменить избранное. Попробуйте ещё раз')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(first).toHaveAttribute('aria-pressed', 'false');
   state.unavailable = false;
   await page.getByRole('link', { name: 'Избранное' }).click();
