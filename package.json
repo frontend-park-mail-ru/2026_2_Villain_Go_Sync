@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:offline": "playwright test --config playwright.offline.config.js",
     "dev": "webpack serve --mode development",
     "build": "webpack --mode production",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
@@ -50,12 +51,7 @@
     "typescript-eslint": "^8.71.2",
     "webpack": "^5.112.0",
     "webpack-cli": "^7.2.3",
-    "webpack-dev-server": "^6.1.0",
-    "workbox-core": "^7.4.1",
-    "workbox-precaching": "^7.4.1",
-    "workbox-routing": "^7.4.1",
-    "workbox-strategies": "^7.4.1",
-    "workbox-webpack-plugin": "^7.4.1"
+    "webpack-dev-server": "^6.1.0"
   },
   "workspaces": [
     "packages/*"

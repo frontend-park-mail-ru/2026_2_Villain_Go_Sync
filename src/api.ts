@@ -1,6 +1,7 @@
 import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
-import { PUBLIC_API_CACHE } from './public-api-cache';
+import { CACHE_HEADER, isPublicCatalogPath, PUBLIC_API_CACHE } from './public-api-cache';
+import { workerReady } from './service-worker';
 import { parseConfigJSON } from './admin/config-json';
 import { getLogoutVersion, publishLogout, setCurrentUser } from './session';
 
@@ -269,6 +270,7 @@ function refreshSession(): Promise<boolean> {
  * @param options.cache Правила браузерного кеширования запроса.
  * @param options.credentials Отправлять ли cookie с запросом.
  * @param options.parseJson Парсер JSON для источника данных.
+ * @param options.onCached Сообщает странице, что воркер вернул сохранённые данные.
  * @returns Содержимое поля `data` из ответа или `null`, если его нет.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
@@ -285,8 +287,13 @@ async function request(
     cache,
     credentials = 'include',
     parseJson,
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown } = {},
+    onCached,
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; onCached?: () => void } = {},
 ): Promise<unknown> {
+  if (workerReady && method === 'GET' && baseURL === API_URL && isPublicCatalogPath(path.split('?')[0], credentials)) {
+    await workerReady;
+    signal?.throwIfAborted();
+  }
   const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
 
@@ -328,7 +335,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson, onCached });
     }
 
     // Продлить не получилось — сессия закончилась, страницы для вошедших больше недоступны.
@@ -340,7 +347,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson, onCached });
     }
     setCurrentUser(null);
   }
@@ -350,6 +357,7 @@ async function request(
     throw new ApiError(response.status, getField(data, 'error') ?? data);
   }
 
+  if (response.headers.get(CACHE_HEADER) === '1') { onCached?.(); }
   const payload = getField(data, 'data') ?? null;
   return normalizeText ? normalizeAPIText(payload) : payload;
 }
@@ -664,13 +672,14 @@ export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: 
  * @param options.limit Размер страницы.
  * @param options.cursor Курсор из предыдущего ответа сервера.
  * @param options.signal Сигнал отмены запроса.
+ * @param options.onCached Обработчик показа сохранённой выдачи.
  * @returns Страница каталога или список от API без курсорной пагинации.
  */
 export async function getVacanciesPage(
   filters: URLSearchParams,
-  { limit, cursor, signal }: { limit: number; cursor?: string; signal?: AbortSignal },
+  { limit, cursor, signal, onCached }: { limit: number; cursor?: string; signal?: AbortSignal; onCached?: () => void },
 ): Promise<ListPage<Vacancy> | Vacancy[]> {
-  const data = await request('GET', vacancyPagePath(filters, limit, cursor), { signal });
+  const data = await request('GET', vacancyPagePath(filters, limit, cursor), { signal, onCached });
   return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
 }
 
