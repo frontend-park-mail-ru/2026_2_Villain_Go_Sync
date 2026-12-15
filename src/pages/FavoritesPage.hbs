@@ -3,4 +3,23 @@
   <input class="field__input" type="search" aria-label="Поиск по избранному"
     placeholder="Название вакансии или компания" autocomplete="off" hidden>
   <div class="vacancies__results" aria-live="polite"></div>
+  <dialog class="modal favorite-dialog favorite-dialog_note" aria-labelledby="note-title">
+    <form class="modal__content" autocomplete="off">
+      <h2 class="modal__title" id="note-title">Редактировать заметку</h2>
+      <p class="favorite-dialog__name"></p>
+      <div class="field">
+        <textarea class="field__input field__textarea" name="note" aria-label="Личная заметка"
+          aria-describedby="note-hint note-count" autofocus></textarea>
+        <div class="favorite-dialog__hint">
+          <p class="field__message" id="note-hint" aria-live="polite">Чтобы удалить заметку, очистите поле</p>
+          <span class="field__counter" id="note-count"></span>
+        </div>
+      </div>
+      <div class="modal__actions">
+        <button class="button button_ghost" type="button">Отмена</button>
+        <button class="button modal__button" type="submit" disabled>Сохранить</button>
+      </div>
+      <button class="modal__close" type="button" aria-label="Закрыть">×</button>
+    </form>
+  </dialog>
 </section>

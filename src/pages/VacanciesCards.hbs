@@ -15,7 +15,7 @@
     {{#if tags.length}}
       <div class="vacancy-card__tags">
         {{#each tags}}
-          {{#if ../staticTags}}
+          {{#if ../isSavedCard}}
             <span class="chip">{{this}}</span>
           {{else}}
             <button class="chip" type="button" data-card-category="{{this}}">{{this}}</button>
@@ -26,5 +26,12 @@
     <div class="vacancy-card__footer">
       <p class="vacancy-card__date">{{published}}</p>
     </div>
+    {{#if isSavedCard}}
+      <div class="vacancy-note">
+        <strong>Личная заметка</strong>
+        <button class="icon-button vacancy-note__edit" type="button" data-edit-note="{{id}}" aria-label="Редактировать заметку"></button>
+        <p class="vacancy-note__text">{{note}}</p>
+      </div>
+    {{/if}}
   </article>
 {{/each}}
