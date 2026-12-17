@@ -6,6 +6,7 @@ import CopyPlugin from 'copy-webpack-plugin';
 import ForkTsCheckerWebpackPlugin from 'fork-ts-checker-webpack-plugin';
 import HtmlWebpackPlugin from 'html-webpack-plugin';
 import MiniCssExtractPlugin from 'mini-css-extract-plugin';
+import MinimizerPlugin from 'minimizer-webpack-plugin';
 import webpack from 'webpack';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -52,7 +53,7 @@ export default (env, { mode }) => {
 
   return {
     entry: {
-      main: './src/index.ts',
+      main: { import: './src/index.ts', runtime: isProduction ? 'runtime' : undefined },
       onlineconf: './src/admin/index.ts',
       ...(isProduction ? { sw: { import: './src/sw.ts', filename: 'sw.js' } } : {}),
     },
@@ -66,13 +67,33 @@ export default (env, { mode }) => {
       extensions: ['.ts', '.js'],
     },
     devtool: isProduction ? 'source-map' : 'eval-cheap-module-source-map',
+    optimization: isProduction ? {
+      // Общие шаблоны, утилиты и Handlebars выносим отдельно. Воркер должен остаться одним файлом.
+      splitChunks: { chunks: (chunk) => chunk.name !== 'sw', minSize: 3 * 1024 },
+      minimizer: [
+        '...', // Сохраняем встроенную минификацию JavaScript через Terser.
+        new MinimizerPlugin({
+          test: /\.(css|svg)$/i,
+          parallel: false,
+          minify: [
+            { implementation: MinimizerPlugin.lightningCssMinify },
+            { implementation: MinimizerPlugin.svgoMinify, options: { encodeOptions: { multipass: true } } },
+          ],
+        }),
+      ],
+    } : undefined,
     module: {
       rules: [
         { test: /\.ts$/, exclude: /node_modules/, loader: 'babel-loader' },
-        { test: /\.hbs$/, loader: 'handlebars-loader' },
+        {
+          test: /\.hbs$/,
+          loader: 'handlebars-loader',
+          // В шаблонах используются только известные при сборке хелперы.
+          options: { precompileOptions: { knownHelpersOnly: true } },
+        },
         {
           test: /\.scss$/,
-          // Картинки и шрифты лежат в public/ и подключаются по абсолютным путям, их сборка не трогает.
+          // Абсолютные пути к файлам из public/ сохраняются после оптимизации.
           use: [MiniCssExtractPlugin.loader, { loader: 'css-loader', options: { url: false } }, 'sass-loader'],
         },
       ],

@@ -108,6 +108,16 @@ test('первый визит сохраняет каталог и картин�
   await expect(page.getByRole('link', { name: vacancy.title })).toBeVisible();
 });
 
+test('регистрация и SVG загружаются без сети даже при первом открытии страницы регистрации', async ({ context, page }) => {
+  await context.route(api + '/**', (route) => route.abort());
+  await page.goto('/login');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await context.setOffline(true);
+  await page.goto('/register');
+  await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
+  await page.locator('.auth__hero-image').evaluate((image) => image.decode());
+});
+
 test('недоступный API без кэша не выглядит как пустой каталог', async ({ page, context }) => {
   await context.route(api + '/**', (route) => route.abort());
   await page.goto('/');
