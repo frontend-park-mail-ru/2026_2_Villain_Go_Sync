@@ -1,4 +1,5 @@
 import { bindFavoriteButtons } from '../components/FavoriteButton';
+import { hasUnsavedNote } from '../components/FavoriteNote';
 import { ListFilters } from '../components/ListFilters';
 import { mountCardImages } from '../components/profile-images';
 import { vacancyCard } from './vacancy-card';
@@ -32,6 +33,7 @@ function matchesCategory(vacancy: Vacancy, category: string): boolean {
  * Главная страница — лента вакансий.
  */
 export default class VacanciesPage implements Page {
+  hasUnsavedChanges = hasUnsavedNote;
   #abortController = new AbortController();
   #vacancies: Vacancy[] = [];
   #legacyVacancies: Vacancy[] | null = null;
@@ -335,10 +337,16 @@ export default class VacanciesPage implements Page {
     if (employerId) { filters.set('employer_id', String(employerId)); }
 
     try {
-      const response = await getVacanciesPage(filters, { limit: PAGE_SIZE, cursor, signal });
+      let fromCache = false;
+      const response = await getVacanciesPage(filters, {
+        limit: PAGE_SIZE, cursor, signal,
+        onCached: () => { fromCache = true; },
+      });
       if (signal.aborted) { return; }
+      if (fromCache) { this.#offlineStatus.hidden = false; }
       if (Array.isArray(response)) {
-        this.#legacyVacancies = response;
+        if (fromCache) { this.#offlineVacancies = response; }
+        else { this.#legacyVacancies = response; }
         this.#renderLegacyList(response, append);
         return;
       }
@@ -368,7 +376,7 @@ export default class VacanciesPage implements Page {
         this.#moreError.hidden = false;
         return;
       }
-      if (error instanceof ApiError && error.status === 0) {
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
         const cached = await getCachedVacancies(PAGE_SIZE, signal).catch(() => null);
         if (signal.aborted) { return; }
         if (cached) {
@@ -377,6 +385,8 @@ export default class VacanciesPage implements Page {
           this.#renderLegacyList(cached, false);
           return;
         }
+        this.#results.innerHTML = resultsTemplate({ error: 'Сервер недоступен. Сохранённых вакансий пока нет' });
+        return;
       }
       this.#results.innerHTML = resultsTemplate({ error: (error as Error).message });
     } finally {

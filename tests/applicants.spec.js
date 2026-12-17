@@ -297,6 +297,50 @@ test('устаревший запрос не подменяет выдачу, а
   await expect(content.getByRole('link', { name: 'Иван Ли' })).toBeVisible();
 });
 
+for (const detail of [false, true]) {
+  test(`скелетон до получения данных — ${detail ? 'история отклика' : 'мои отклики'}`, async ({ page }) => {
+    const pending = Promise.withResolvers();
+    await page.route('**/api/**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      let data = [];
+      if (pathname === '/api/me') { data = { id: 4, role: 'seeker' }; }
+      if (pathname === '/api/seeker/applications') {
+        await pending.promise;
+        data = [{
+          id: 2, vacancy_id: 9, vacancy_title: 'Разработчик', company_name: 'Студия', resume_title: 'Go',
+          status: 'created', created_at: '2026-11-07T10:00:00Z',
+        }];
+      }
+      await route.fulfill({ json: { data } });
+    });
+
+    const content = page.locator('.my-applications');
+    try {
+      await page.goto(detail ? '/my/applications/2' : '/my/applications');
+      await expect(content.getByRole('status')).toHaveText(detail ? 'Загрузка отклика…' : 'Загрузка откликов…');
+      if (detail) {
+        await expect(content.locator('.my-application__summary .skeleton').first()).toBeVisible();
+        await expect(content.locator('.my-application__timeline .skeleton').first()).toBeVisible();
+        await expect(content.locator('.my-application__columns .my-application__fields .skeleton').first()).toBeVisible();
+      } else {
+        await expect(content.getByRole('searchbox')).toBeEditable();
+        await expect(content.locator('[data-application-results]')).toHaveAttribute('aria-busy', 'true');
+        await expect(content.locator('.card-grid .application-skeleton__logo')).toHaveCount(6);
+      }
+      for (const width of [1366, 360]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await expect(content.locator('.skeleton').first()).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    } finally {
+      pending.resolve();
+    }
+    await expect(content.getByRole('heading', { name: 'Разработчик' })).toBeVisible();
+    await expect(content.locator('.skeleton')).toHaveCount(0);
+    await expect(content.locator('[aria-busy="true"]')).toHaveCount(0);
+  });
+}
+
 test('мои отклики совмещают серверный поиск и группу статусов и показывают историю', async ({ page }) => {
   const createdAt = '2026-11-10T12:00:00Z';
   const interviewAt = '2026-11-11T12:00:00Z';

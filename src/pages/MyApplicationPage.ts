@@ -47,7 +47,7 @@ export default class MyApplicationPage implements Page {
       this.#container.innerHTML = template({ notFound: true });
       return;
     }
-    this.#container.innerHTML = template({ loading: true });
+    this.#container.innerHTML = template({ skeletons: Array.from({ length: 3 }) });
     try {
       const application = await getMyApplication(this.#id, signal);
       if (signal.aborted) { return; }

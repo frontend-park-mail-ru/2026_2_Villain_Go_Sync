@@ -1,5 +1,28 @@
-{{#if loading}}
-  <p class="my-applications__count" role="status">Загрузка откликов…</p>
+{{#if skeletons}}
+  <div class="my-applications__result-heading" aria-hidden="true">
+    <div class="skeleton application-skeleton__count"></div>
+    <div class="skeleton application-skeleton__order"></div>
+  </div>
+  <div class="card-grid" aria-hidden="true">
+    {{#each skeletons}}
+      <div class="vacancy-card my-applications__card">
+        <div class="my-applications__card-header">
+          <div class="my-applications__company">
+            <span class="skeleton application-skeleton__logo"></span>
+            <span class="skeleton application-skeleton__line application-skeleton__line_short"></span>
+          </div>
+          <span class="skeleton application-skeleton__status"></span>
+        </div>
+        <div class="skeleton application-skeleton__title"></div>
+        <div class="skeleton application-skeleton__line"></div>
+        <div class="skeleton application-skeleton__line application-skeleton__line_short"></div>
+        <div class="skeleton application-skeleton__line application-skeleton__line_wide"></div>
+        <div class="my-applications__card-footer">
+          <div class="skeleton application-skeleton__line"></div>
+        </div>
+      </div>
+    {{/each}}
+  </div>
 {{else if error}}
   <div class="empty-state" role="alert">
     <h2 class="empty-state__title">Не удалось загрузить отклики</h2>

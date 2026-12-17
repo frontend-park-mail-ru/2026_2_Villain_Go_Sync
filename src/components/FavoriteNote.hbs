@@ -1,0 +1,20 @@
+<dialog class="modal favorite-dialog favorite-dialog_note" data-favorite-note="{{id}}" aria-labelledby="note-title" aria-describedby="note-description">
+  <form class="modal__content" autocomplete="off">
+    <h2 class="modal__title" id="note-title">{{#if note}}Редактировать заметку{{else}}Добавить заметку{{/if}}</h2>
+    <p class="favorite-dialog__name">{{name}}</p>
+    <p class="favorite-dialog__description" id="note-description">{{#if justSaved}}Вакансия добавлена в избранное. {{/if}}Заметка видна только вам.</p>
+    <div class="field">
+      <textarea class="field__input field__textarea" name="note" aria-label="Личная заметка"
+        placeholder="Напишите, что хотите запомнить о вакансии" aria-describedby="note-hint note-count" autofocus></textarea>
+      <div class="favorite-dialog__hint">
+        <p class="field__message" id="note-hint" aria-live="polite">{{#if note}}Чтобы удалить заметку, очистите поле{{/if}}</p>
+        <span class="field__counter" id="note-count"></span>
+      </div>
+    </div>
+    <div class="modal__actions">
+      <button class="button button_ghost" type="button">{{#if justSaved}}Не сейчас{{else}}Отмена{{/if}}</button>
+      <button class="button modal__button" type="submit" disabled>Сохранить</button>
+    </div>
+    <button class="modal__close" type="button" aria-label="Закрыть">×</button>
+  </form>
+</dialog>

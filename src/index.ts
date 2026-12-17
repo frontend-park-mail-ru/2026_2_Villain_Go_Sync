@@ -16,6 +16,7 @@ import ResumesPage from './pages/ResumesPage';
 import VacanciesPage from './pages/VacanciesPage';
 import VacancyPage from './pages/VacancyPage';
 import Router from './router';
+import { registerServiceWorker } from './service-worker';
 import { getCurrentUser, isAuthorized, onSessionChange } from './session';
 import { startRuntimeConfig } from './runtime-config';
 import { showToast } from './components/toast';
@@ -66,12 +67,8 @@ function afterSession(redirect: () => string | null): () => string | null | Prom
   return () => sessionRestoring ? sessionRestoring.then(redirect) : redirect();
 }
 
-if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-  navigator.serviceWorker.register('/sw.js');
-}
-
 /**
- * Запускает публичные маршруты сразу, а защищённые — после проверки сессии.
+ * Запускает публичные маршруты независимо от проверки сессии.
  */
 async function startApplication(): Promise<void> {
   const isPublic = window.location.pathname === '/' || /^\/(vacancies|resumes|employers)\/[1-9]\d*\/?$/.test(window.location.pathname);
@@ -129,5 +126,6 @@ async function startApplication(): Promise<void> {
   });
 }
 
+registerServiceWorker();
 startRuntimeConfig();
 await startApplication();
