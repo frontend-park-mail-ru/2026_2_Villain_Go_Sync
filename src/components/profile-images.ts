@@ -1,5 +1,6 @@
 import type { UserRole } from '../api';
 import { profileImageURL } from '../api';
+import { cacheInitialImage } from '../service-worker';
 
 /** Обновление изображения, предпросмотра или инициалов собственного профиля. */
 type ProfileAvatarChange = {
@@ -23,7 +24,7 @@ const listeners = new Set<(change: ProfileAvatarChange, remote: boolean) => void
 const MAX_CACHED_IMAGE_GROUPS = 48;
 const PROFILE_IMAGE_EDGE = 512;
 const LARGE_PROFILE_IMAGE_BYTES = 128 * 1024;
-const cardImages = new WeakMap<HTMLElement, Map<string, HTMLElement[]>>();
+let cardImages = new WeakMap<HTMLElement, Map<string, HTMLElement[]>>();
 
 /**
  * Собирает инициалы для заглушки вместо фото.
@@ -52,7 +53,7 @@ export function getCompanyInitial(name?: string | null): string {
  * @param file Выбранный файл.
  * @returns Data URL изображения в Base64.
  */
-export async function readProfileImagePreview(file: File): Promise<string> {
+export async function readProfileImagePreview(file: Blob): Promise<string> {
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
@@ -63,6 +64,27 @@ export async function readProfileImagePreview(file: File): Promise<string> {
   image.src = url;
   await image.decode();
   return url;
+}
+
+// Оставляем src ключом кэша. Новые байты показываем без повторного сетевого запроса.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', async ({ data }) => {
+    if (data?.type !== 'profile-image-updated' || typeof data.url !== 'string') { return; }
+    const images = [...document.images].filter((image) => image.src === data.url);
+    // В запасе карточек могут остаться отсоединённые элементы со старым логотипом.
+    cardImages = new WeakMap();
+    if (!images.length) { return; }
+    if (data.image === null) {
+      for (const image of images) { image.dispatchEvent(new Event('profile-image-removed')); }
+      return;
+    }
+    if (!(data.image instanceof Blob)) { return; }
+    const preview = await readProfileImagePreview(data.image).catch(() => null);
+    if (!preview) { return; }
+    for (const image of images) {
+      if (image.src === data.url && image.isConnected) { image.srcset = preview; }
+    }
+  });
 }
 
 /**
@@ -141,6 +163,12 @@ window.addEventListener('storage', (event) => {
   const url = profileImageURL(change.url);
   if (change.url && !url) { return; }
   for (const listener of listeners) { listener({ ...change, url }, true); }
+  const path = change.role === 'employer' ? `/employers/${change.id}/logo` : `/seekers/${change.id}/avatar`;
+  for (const frame of document.querySelectorAll<HTMLElement>('[data-image-url]')) {
+    const src = profileImageURL(frame.dataset.imageUrl);
+    if (!src || !new URL(src).pathname.endsWith(path)) { continue; }
+    mountImage(frame, url, frame.textContent?.trim() || '?', true);
+  }
 });
 
 /**
@@ -195,13 +223,16 @@ export function mountImage(container: HTMLElement, url: string, fallback: string
     container.classList.remove('image-frame_loading');
   };
   image.addEventListener('load', showImage, { once: true });
-  image.addEventListener('error', () => {
+  const showPlaceholder = (): void => {
     if (image.parentElement !== container) { return; }
     image.remove();
     placeholder.hidden = false;
     container.classList.remove('image-frame_loading');
-  }, { once: true });
+  };
+  image.addEventListener('error', showPlaceholder, { once: true });
+  image.addEventListener('profile-image-removed', showPlaceholder, { once: true });
   container.append(image);
+  cacheInitialImage(image, url);
   image.src = url;
   if (image.complete && image.naturalWidth > 0) { showImage(); }
 }

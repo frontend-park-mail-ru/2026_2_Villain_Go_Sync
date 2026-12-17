@@ -37,9 +37,11 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
   const renderImage = (): void => {
     const url = file === null ? '' : previewUrl || savedUrl;
     if (url && image.getAttribute('src') !== url) {
+      image.removeAttribute('srcset');
       image.src = url;
       image.hidden = false;
     } else if (!url) {
+      image.removeAttribute('srcset');
       image.removeAttribute('src');
       image.hidden = true;
     }
@@ -60,6 +62,10 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
     if (file === undefined && savedUrl && image.getAttribute('src') === savedUrl) {
       message.textContent = 'Не удалось загрузить сохранённое изображение. Можно выбрать новое';
     }
+  }, { signal });
+  image.addEventListener('profile-image-removed', () => {
+    savedUrl = '';
+    renderImage();
   }, { signal });
   renderImage();
   input.addEventListener('change', () => {

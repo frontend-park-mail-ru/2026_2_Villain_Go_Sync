@@ -4,15 +4,8 @@ import { restoreSession } from './api';
 import { authPath, authReturnPath, ONLINECONF_PATH } from './auth-flow';
 import Header from './components/Header';
 import { APP_NAME } from './config';
-import ApplicantPage from './pages/ApplicantPage';
-import ApplicantsPage from './pages/ApplicantsPage';
 import LoginPage from './pages/LoginPage';
-import MyVacanciesPage from './pages/MyVacanciesPage';
 import NotFoundPage from './pages/NotFoundPage';
-import ProfilePage from './pages/ProfilePage';
-import RegisterPage from './pages/RegisterPage';
-import ResumePage from './pages/ResumePage';
-import ResumesPage from './pages/ResumesPage';
 import VacanciesPage from './pages/VacanciesPage';
 import VacancyPage from './pages/VacancyPage';
 import Router from './router';
@@ -99,22 +92,22 @@ async function startApplication(): Promise<void> {
     .register('/vacancies/new', { title: 'Создание вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: afterSession(redirectNonEmployer) })
     .register('/vacancies/:id', { title: 'Вакансия', page: VacancyPage })
     .register('/vacancies/:id/edit', { title: 'Редактирование вакансии', loadPage: () => import('./pages/VacancyFormPage'), redirect: afterSession(redirectNonEmployer) })
-    .register('/applicants', { title: 'Отклики', page: ApplicantsPage, redirect: afterSession(redirectNonEmployer) })
-    .register('/applicants/:id', { title: 'Отклик кандидата', page: ApplicantPage, redirect: afterSession(redirectNonEmployer) })
+    .register('/applicants', { title: 'Отклики', loadPage: () => import('./pages/ApplicantsPage'), redirect: afterSession(redirectNonEmployer) })
+    .register('/applicants/:id', { title: 'Отклик кандидата', loadPage: () => import('./pages/ApplicantPage'), redirect: afterSession(redirectNonEmployer) })
     .register('/favorites', { title: 'Избранное', loadPage: () => import('./pages/FavoritesPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/applications', { title: 'Мои отклики', loadPage: () => import('./pages/MyApplicationsPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/applications/:id', { title: 'История отклика', loadPage: () => import('./pages/MyApplicationPage'), redirect: afterSession(redirectNonSeeker) })
-    .register('/my/vacancies', { title: 'Мои вакансии', page: MyVacanciesPage, redirect: afterSession(redirectNonEmployer) })
-    .register('/resumes', { title: 'Мои резюме', page: ResumesPage, redirect: afterSession(redirectNonSeeker) })
+    .register('/my/vacancies', { title: 'Мои вакансии', loadPage: () => import('./pages/MyVacanciesPage'), redirect: afterSession(redirectNonEmployer) })
+    .register('/resumes', { title: 'Мои резюме', loadPage: () => import('./pages/ResumesPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/resumes/new', { title: 'Создание резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: afterSession(redirectNonSeeker) })
-    .register('/resumes/:id', { title: 'Резюме', page: ResumePage })
+    .register('/resumes/:id', { title: 'Резюме', loadPage: () => import('./pages/ResumePage') })
     .register('/resumes/:id/edit', { title: 'Редактирование резюме', loadPage: () => import('./pages/ResumeFormPage'), redirect: afterSession(redirectNonSeeker) })
-    .register('/profile', { title: 'Профиль', page: ProfilePage, redirect: afterSession(redirectGuest) })
+    .register('/profile', { title: 'Профиль', loadPage: () => import('./pages/ProfilePage'), redirect: afterSession(redirectGuest) })
     .register('/employers/:id', { title: 'Профиль компании', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.CompanyProfilePage })) })
     .register('/seekers/:id', { title: 'Профиль соискателя', loadPage: () => import('./pages/PublicProfilePage').then((module) => ({ default: module.SeekerProfilePage })), redirect: afterSession(redirectNonEmployer) })
     .register('/profile/edit', { title: 'Редактирование профиля', loadPage: () => import('./pages/ProfileFormPage'), redirect: afterSession(redirectGuest) })
     .register('/login', { title: 'Вход', page: LoginPage, layout: 'auth', redirect: afterSession(redirectAuthorized) })
-    .register('/register', { title: 'Регистрация', page: RegisterPage, layout: 'auth', redirect: afterSession(redirectAuthorized) })
+    .register('/register', { title: 'Регистрация', loadPage: () => import('./pages/RegisterPage'), layout: 'auth', redirect: afterSession(redirectAuthorized) })
     .setNotFound({ title: 'Страница не найдена', page: NotFoundPage })
     .start();
 
