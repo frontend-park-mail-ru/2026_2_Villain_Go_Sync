@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { API_URL } from './config';
-import { CACHE_HEADER, isPublicCatalogPath, PUBLIC_API_CACHE } from './public-api-cache';
+import { CACHE_HEADER, IMAGE_CACHE, isPublicCatalogPath, isProfileImagePath, PUBLIC_API_CACHE, saveResponse } from './public-api-cache';
 
 declare const self: ServiceWorkerGlobalScope;
 declare const OFFLINE_ASSETS: { version: string; paths: string[] };
@@ -9,9 +9,8 @@ declare const OFFLINE_ASSETS: { version: string; paths: string[] };
 const STATIC_PREFIX = 'hirenoon-static-';
 const STATIC_CACHE = STATIC_PREFIX + OFFLINE_ASSETS.version;
 const STATIC_PATHS = new Set(OFFLINE_ASSETS.paths);
-const IMAGE_CACHE = 'hirenoon-images';
-const IMAGE_LIMIT = 100;
 const IMAGE_LIFETIME = 7 * 24 * 60 * 60 * 1000;
+const imageChecks = new Map<string, Promise<void>>();
 const NETWORK_TIMEOUT = 3000;
 const api = new URL(API_URL, self.location.origin);
 const apiPrefix = api.pathname.replace(/\/$/, '') + '/';
@@ -46,43 +45,14 @@ async function navigate(request: Request): Promise<Response> {
 }
 
 /**
- * @param request Запрос публичного ресурса.
- * @param response Копия сетевого ответа.
- * @param image Сохраняется ли изображение профиля.
- */
-async function saveResponse(request: Request, response: Response, image: boolean): Promise<void> {
-  const cache = await caches.open(image ? IMAGE_CACHE : PUBLIC_API_CACHE);
-  if (response.status === 404 || response.status === 410) {
-    await cache.delete(request);
-    return;
-  }
-  if (response.status !== 200 || response.redirected) { return; }
-  if (image) {
-    const type = response.headers.get('Content-Type');
-    if (!type?.startsWith('image/')) { return; }
-    await cache.put(request, new Response(response.body, {
-      headers: { 'Content-Type': type, Date: new Date().toUTCString() },
-    }));
-    const keys = await cache.keys();
-    await Promise.all(keys.slice(0, Math.max(0, keys.length - IMAGE_LIMIT)).map((key) => cache.delete(key)));
-    return;
-  }
-
-  const data = await response.json();
-  const body = JSON.stringify(data, (key, value) => key === 'is_favorite' ? undefined : value);
-  await cache.put(request, new Response(body, { headers: { 'Content-Type': 'application/json' } }));
-}
-
-/**
- * @param event Запрос каталога или публичной картинки.
- * @param image Запрашивается ли изображение профиля.
+ * @param event Запрос публичного каталога.
  * @returns Сетевой ответ либо сохранённая копия при сбое, 5xx или долгом ожидании.
  */
-async function networkFirst(event: FetchEvent, image: boolean): Promise<Response> {
+async function networkFirst(event: FetchEvent): Promise<Response> {
   const { request } = event;
-  const network = (image ? fetch(request.url, { credentials: 'omit', cache: 'no-cache' }) : fetch(request))
+  const network = fetch(request)
     .then((response) => {
-      event.waitUntil(saveResponse(request, response.clone(), image).catch(() => {}));
+      event.waitUntil(saveResponse(request, response.clone(), false).catch(() => {}));
       return response;
     }).catch(() => null);
   event.waitUntil(network);
@@ -92,16 +62,62 @@ async function networkFirst(event: FetchEvent, image: boolean): Promise<Response
   self.clearTimeout(timer);
   if (response && response.status < 500) { return response; }
 
-  const cacheName = image ? IMAGE_CACHE : PUBLIC_API_CACHE;
-  const cached = await caches.match(request, { cacheName }).catch(() => undefined);
+  const cached = await caches.match(request, { cacheName: PUBLIC_API_CACHE }).catch(() => undefined);
   if (cached?.ok) {
-    if (!image) {
-      return new Response(cached.body, { headers: { 'Content-Type': 'application/json', [CACHE_HEADER]: '1' } });
-    }
-    if (Date.now() - Date.parse(cached.headers.get('Date') ?? '') < IMAGE_LIFETIME) { return cached; }
-    await (await caches.open(IMAGE_CACHE)).delete(request);
+    return new Response(cached.body, { headers: { 'Content-Type': 'application/json', [CACHE_HEADER]: '1' } });
   }
   return await network ?? Response.error();
+}
+
+/**
+ * Обновляет кэш и сообщает вкладкам только о фактической замене или удалении картинки.
+ * @param request Исходный запрос с параметрами версии.
+ * @param cached Предыдущая копия картинки.
+ */
+async function updateImage(request: Request, cached: Response): Promise<void> {
+  const response = await fetch(request.url, { credentials: 'omit', cache: 'no-cache' });
+  const removed = response.status === 404 || response.status === 410;
+  let image: Blob | null = null;
+  if (removed) {
+    await saveResponse(request, response, true);
+  } else {
+    const type = response.headers.get('Content-Type');
+    if (response.status !== 200 || response.redirected || !type?.startsWith('image/')) { return; }
+    // У API может не быть ETag, а адрес после замены на другом устройстве остаётся прежним.
+    const [before, after] = await Promise.all([cached.arrayBuffer(), response.arrayBuffer()]);
+    // Пока шёл запрос, пользователь мог удалить старую версию через редактор профиля.
+    const cache = await caches.open(IMAGE_CACHE);
+    if (!(await cache.keys(request)).length) { return; }
+    await saveResponse(request, new Response(after, { headers: { 'Content-Type': type } }), true);
+    const bytes = new Uint8Array(after);
+    if (before.byteLength === after.byteLength && new Uint8Array(before).every((byte, i) => byte === bytes[i])) { return; }
+    image = new Blob([after], { type });
+  }
+  for (const client of await self.clients.matchAll({ type: 'window' })) {
+    client.postMessage({ type: 'profile-image-updated', url: request.url, image });
+  }
+}
+
+/**
+ * Возвращает допустимую копию сразу, не дожидаясь проверки на сервере.
+ * @param event Запрос логотипа или аватара.
+ * @returns Сохранённое изображение или сетевой ответ при первом обращении.
+ */
+async function staleWhileRevalidate(event: FetchEvent): Promise<Response> {
+  const { request } = event;
+  const cached = await caches.match(request, { cacheName: IMAGE_CACHE }).catch(() => undefined);
+  if (cached?.ok && Date.now() - Date.parse(cached.headers.get('Date') ?? '') < IMAGE_LIFETIME) {
+    let check = imageChecks.get(request.url);
+    if (!check) {
+      check = updateImage(request, cached.clone()).catch(() => {}).finally(() => imageChecks.delete(request.url));
+      imageChecks.set(request.url, check);
+    }
+    event.waitUntil(check);
+    return cached;
+  }
+  const response = await fetch(request.url, { credentials: 'omit', cache: 'no-cache' });
+  event.waitUntil(saveResponse(request, response.clone(), true).catch(() => {}));
+  return response;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -120,9 +136,9 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== api.origin || !url.pathname.startsWith(apiPrefix)) { return; }
   const path = url.pathname.slice(apiPrefix.length - 1);
-  if (request.destination === 'image' && /^\/(?:employers\/[1-9]\d*\/logo|seekers\/[1-9]\d*\/avatar)$/.test(path)) {
-    event.respondWith(networkFirst(event, true));
+  if (request.destination === 'image' && isProfileImagePath(path)) {
+    event.respondWith(staleWhileRevalidate(event));
   } else if (isPublicCatalogPath(path, request.credentials)) {
-    event.respondWith(networkFirst(event, false));
+    event.respondWith(networkFirst(event));
   }
 });

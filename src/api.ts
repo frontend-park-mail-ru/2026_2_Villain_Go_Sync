@@ -1,7 +1,7 @@
 import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
-import { CACHE_HEADER, isPublicCatalogPath, PUBLIC_API_CACHE } from './public-api-cache';
-import { workerReady } from './service-worker';
+import { CACHE_HEADER, isPublicCatalogPath, PUBLIC_API_CACHE, saveResponse } from './public-api-cache';
+import { clearProfileImageCache, shouldCacheOnPage } from './service-worker';
 import { parseConfigJSON } from './admin/config-json';
 import { getLogoutVersion, publishLogout, setCurrentUser } from './session';
 
@@ -290,10 +290,6 @@ async function request(
     onCached,
   }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; onCached?: () => void } = {},
 ): Promise<unknown> {
-  if (workerReady && method === 'GET' && baseURL === API_URL && isPublicCatalogPath(path.split('?')[0], credentials)) {
-    await workerReady;
-    signal?.throwIfAborted();
-  }
   const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
 
@@ -320,7 +316,12 @@ async function request(
   let data: unknown;
 
   try {
-    response = await fetch(`${baseURL}${path}`, init);
+    // Воркер может получить управление между отправкой запроса и получением ответа.
+    const saveOnPage = method === 'GET' && baseURL === API_URL && shouldCacheOnPage()
+      && isPublicCatalogPath(path.split('?')[0], credentials);
+    const url = `${baseURL}${path}`;
+    response = await fetch(url, init);
+    if (saveOnPage) { void saveResponse(url, response.clone(), false).catch(() => {}); }
     data = await readBody(response, parseJson);
   } catch (error) {
     if (signal?.aborted) {
@@ -479,6 +480,7 @@ export async function saveProfileImage({ id, role }: { id: number; role: UserRol
 
   const collection = isCompany ? 'employers' : 'seekers';
   const url = new URL(`${API_URL}/${collection}/${id}/${field}`, window.location.origin);
+  await clearProfileImageCache(url).catch(() => {});
   const key = profileImageRevisionKey(url);
   const revision = String(Date.now());
   profileImageRevisions.set(key, revision);
