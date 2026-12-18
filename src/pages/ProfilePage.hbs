@@ -36,7 +36,7 @@
       <h2 class="empty-state__title">Не удалось загрузить профиль</h2>
       <p class="empty-state__text">{{error}}</p>
       {{#if canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{/if}}
@@ -47,13 +47,13 @@
         <h2 class="profile__empty-title">{{empty.title}}</h2>
         <p class="profile__empty-text">{{empty.text}}</p>
       </div>
-      <a class="button button_secondary profile__edit_fill" href="/profile/edit">Заполнить профиль</a>
+      <a class="button profile__edit_fill" href="/profile/edit">Заполнить профиль</a>
     </div>
   {{else}}
     <div class="profile__card profile__identity">
       <div class="profile__avatar{{#if isCompany}} profile__avatar_company{{/if}}" aria-hidden="true">{{initials}}</div>
       <div><h2 class="profile__name">{{name.value}}</h2>{{#if info}}<p class="profile__subtitle">{{info}}</p>{{/if}}</div>
-      <a class="button button_secondary" href="/profile/edit">{{#if isCompany}}Редактировать компанию{{else}}Редактировать профиль{{/if}}</a>
+      <a class="button" href="/profile/edit">{{#if isCompany}}Редактировать компанию{{else}}Редактировать профиль{{/if}}</a>
     </div>
     <div class="profile__columns">
       <div class="profile__column">

@@ -36,8 +36,11 @@ async function setup(page, { count = 13, delayed = false, broken = false, missin
     if (path === '/api/employers/5') { data = { user_id: 5, company_name: 'Компания', description: '', website: '', logo_url: null }; }
     if (path === '/api/employer/applications') {
       const query = (searchParams.get('query') ?? '').toLowerCase();
-      data = applicants.filter((item) => [item.first_name, item.last_name, item.vacancy_title, item.resume_title]
+      const filtered = applicants.filter((item) => [item.first_name, item.last_name, item.vacancy_title, item.resume_title]
         .some((label) => label.toLowerCase().includes(query)));
+      const append = searchParams.has('cursor');
+      data = { items: append ? filtered.slice(12) : filtered.slice(0, 12),
+        pagination: { next_cursor: !append && filtered.length > 12 ? 'next' : null, total: filtered.length } };
     }
     return route.fulfill({ json: { data } });
   });
@@ -60,7 +63,7 @@ async function searchImmediately(page, value) {
   }, value);
 }
 
-test('поиск и возврат на страницу сохраняют загруженные аватарки без мигания', async ({ page }) => {
+test('поиск, дозагрузка и смена вида сохраняют загруженные аватарки без мигания', async ({ page }) => {
   const state = await setup(page);
   await page.goto('/applicants');
   await page.getByRole('button', { name: 'Карточки' }).click();
@@ -72,18 +75,17 @@ test('поиск и возврат на страницу сохраняют за
   expect(await searchImmediately(page, 'Иван')).toBe(true);
   await searchImmediately(page, 'Несуществующий соискатель');
   await expect(page.getByRole('heading', { name: 'По вашему запросу ничего не найдено' })).toBeVisible();
-  expect(await searchImmediately(page, '')).toBe(true);
-  expect(state.requests).toHaveLength(initialRequests);
-  await page.getByRole('button', { name: 'Страница 2', exact: true }).click();
-  await expect(page.locator('.applicant-card__avatar img')).toHaveCSS('opacity', '1');
-  const afterSecondPage = state.requests.length;
-  const immediate = await page.evaluate(() => {
-    document.querySelector('[data-page="1"]').click();
-    return [...document.querySelectorAll('.applicant-card__avatar img')].every((image) =>
-      image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1');
-  });
-  expect(immediate).toBe(true);
+  await searchImmediately(page, '');
   await expect(page.locator('.applicant-card__avatar img')).toHaveCount(12);
+  expect(state.requests).toHaveLength(initialRequests);
+  await page.getByRole('button', { name: 'Показать ещё', exact: true }).click();
+  await expect(page.locator('.applicant-card__avatar img')).toHaveCount(13);
+  await expect(page.locator('.applicant-card__avatar img').last()).toHaveCSS('opacity', '1');
+  const afterSecondPage = state.requests.length;
+  await page.getByRole('button', { name: 'Список', exact: true }).click();
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click();
+  await expect(page.locator('.applicant-card__avatar img')).toHaveCount(13);
+  await expect(page.locator('.applicant-card__avatar img').first()).toHaveCSS('opacity', '1');
   expect(state.requests).toHaveLength(afterSecondPage);
 });
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -5,8 +6,8 @@ import CopyPlugin from 'copy-webpack-plugin';
 import ForkTsCheckerWebpackPlugin from 'fork-ts-checker-webpack-plugin';
 import HtmlWebpackPlugin from 'html-webpack-plugin';
 import MiniCssExtractPlugin from 'mini-css-extract-plugin';
+import MinimizerPlugin from 'minimizer-webpack-plugin';
 import webpack from 'webpack';
-import WorkboxPlugin from 'workbox-webpack-plugin';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -23,14 +24,38 @@ const PORT = Number(process.env.PORT) || 8000;
 const API_URL = (process.env.API_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
 const ONLINECONF_DEV_TARGET = process.env.ONLINECONF_DEV_TARGET || 'http://127.0.0.1:8081';
 
+/**
+ * Встраивает в воркер список готовых файлов приложения и хеш их содержимого.
+ * @param {import('webpack').Compiler} compiler Компилятор production-сборки.
+ */
+function offlineAssets(compiler) {
+  compiler.hooks.thisCompilation.tap('OfflineAssets', (compilation) => {
+    compilation.hooks.processAssets.tap({
+      name: 'OfflineAssets',
+      stage: webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_TRANSFER,
+    }, (assets) => {
+      const files = Object.keys(assets).filter((name) =>
+        name !== 'sw.js' && !name.endsWith('.map') && !/^(admin\/|(?:css|js)\/onlineconf\.)/.test(name),
+      ).sort();
+      const hash = createHash('sha256');
+      for (const file of files) { hash.update(file).update(assets[file].buffer()); }
+      const manifest = { version: hash.digest('hex').slice(0, 16), paths: files.map((name) => '/' + name) };
+      compilation.updateAsset('sw.js', (source) => new webpack.sources.ConcatSource(
+        `const OFFLINE_ASSETS = ${JSON.stringify(manifest)};\n`, source,
+      ));
+    });
+  });
+}
+
 export default (env, { mode }) => {
   const isProduction = mode === 'production';
   const hash = isProduction ? '.[contenthash]' : '';
 
   return {
     entry: {
-      main: './src/index.ts',
+      main: { import: './src/index.ts', runtime: isProduction ? 'runtime' : undefined },
       onlineconf: './src/admin/index.ts',
+      ...(isProduction ? { sw: { import: './src/sw.ts', filename: 'sw.js' } } : {}),
     },
     output: {
       path: path.join(rootDir, 'dist'),
@@ -42,13 +67,33 @@ export default (env, { mode }) => {
       extensions: ['.ts', '.js'],
     },
     devtool: isProduction ? 'source-map' : 'eval-cheap-module-source-map',
+    optimization: isProduction ? {
+      // Общие шаблоны, утилиты и Handlebars выносим отдельно. Воркер должен остаться одним файлом.
+      splitChunks: { chunks: (chunk) => chunk.name !== 'sw', minSize: 3 * 1024 },
+      minimizer: [
+        '...', // Сохраняем встроенную минификацию JavaScript через Terser.
+        new MinimizerPlugin({
+          test: /\.(css|svg)$/i,
+          parallel: false,
+          minify: [
+            { implementation: MinimizerPlugin.lightningCssMinify },
+            { implementation: MinimizerPlugin.svgoMinify, options: { encodeOptions: { multipass: true } } },
+          ],
+        }),
+      ],
+    } : undefined,
     module: {
       rules: [
         { test: /\.ts$/, exclude: /node_modules/, loader: 'babel-loader' },
-        { test: /\.hbs$/, loader: 'handlebars-loader' },
+        {
+          test: /\.hbs$/,
+          loader: 'handlebars-loader',
+          // В шаблонах используются только известные при сборке хелперы.
+          options: { precompileOptions: { knownHelpersOnly: true } },
+        },
         {
           test: /\.scss$/,
-          // Картинки и шрифты лежат в public/ и подключаются по абсолютным путям, их сборка не трогает.
+          // Абсолютные пути к файлам из public/ сохраняются после оптимизации.
           use: [MiniCssExtractPlugin.loader, { loader: 'css-loader', options: { url: false } }, 'sass-loader'],
         },
       ],
@@ -66,11 +111,7 @@ export default (env, { mode }) => {
         'process.env.API_URL': JSON.stringify(API_URL),
       }),
       new ForkTsCheckerWebpackPlugin(),
-      ...(isProduction ? [new WorkboxPlugin.InjectManifest({
-        swSrc: './src/sw.ts',
-        swDest: 'sw.js',
-        exclude: [/\.map$/, /^manifest.*\.js$/, /^(admin\/onlineconf\/|(?:css|js)\/onlineconf\.)/],
-      })] : []),
+      ...(isProduction ? [offlineAssets] : []),
     ],
     devServer: {
       port: PORT,

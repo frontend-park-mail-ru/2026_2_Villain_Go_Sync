@@ -291,7 +291,7 @@ export default class ResumeFormPage implements Page {
     if (isChanged) {
       const isConfirmed = await confirmAction({
         title: 'Отменить изменения?',
-        text: 'Несохранённые изменения будут потеряны.',
+        text: 'Несохранённые изменения будут потеряны',
         confirmLabel: 'Отменить',
         cancelLabel: 'Остаться',
       });

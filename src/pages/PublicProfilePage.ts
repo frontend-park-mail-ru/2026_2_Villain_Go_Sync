@@ -1,5 +1,6 @@
-import { ApiError, getEmployer, getSeeker, getVacancies, profileImageURL, type Employer, type Seeker, type UserRole } from '../api';
+import { ApiError, getEmployer, getSeeker, getVacanciesPage, profileImageURL, type Employer, type Seeker, type UserRole, type Vacancy } from '../api';
 import { experienceRecords, experienceSummary, preferredWork, seekerContacts } from '../components/career-view';
+import { CursorResults } from '../components/CursorResults';
 import { getCompanyInitial, getProfileInitials, mountProfileAvatar } from '../components/profile-images';
 import { conditions, workLabel } from '../components/work-options';
 import { isProfileComplete } from '../profile-required';
@@ -133,21 +134,32 @@ class PublicProfilePage implements Page {
    */
   async #loadJobs(jobs: HTMLElement): Promise<void> {
     const { signal } = this.#abortController;
+    const preview = new CursorResults<Vacancy>((vacancy) => vacancy.id);
+    const filters = new URLSearchParams({ employer_id: String(this.id) });
+    const size = 2;
     jobs.innerHTML = jobsTemplate({ publicView: true, loading: true });
     try {
-      const vacancies = await getVacancies({ signal, employerId: this.id });
-      if (signal.aborted) { return; }
-      jobs.innerHTML = jobsTemplate({
-        publicView: true,
-        companyPath: `/?employer_id=${this.id}`,
-        vacancies: vacancies.slice(0, 2).map((item) => ({
-          id: item.id, title: item.title, conditions: conditions(item),
-          salary: formatSalary(item.salary_from, item.salary_to, item.currency),
-        })),
-      });
+      do {
+        const result = await getVacanciesPage(filters, { limit: size, signal, cursor: preview.nextCursor });
+        if (signal.aborted) { return; }
+        const page = Array.isArray(result) ? { items: result, nextCursor: null } : result;
+        preview.append(page, page.items.filter((item) => item.employer_id === this.id));
+      } while (preview.items.length < size && preview.nextCursor);
     } catch {
-      if (!signal.aborted) { jobs.innerHTML = jobsTemplate({ publicView: true, error: true }); }
+      if (signal.aborted) { return; }
+      if (!preview.items.length) {
+        jobs.innerHTML = jobsTemplate({ publicView: true, error: true });
+        return;
+      }
     }
+    jobs.innerHTML = jobsTemplate({
+      publicView: true,
+      companyPath: `/?employer_id=${this.id}`,
+      vacancies: preview.items.slice(0, size).map((item) => ({
+        id: item.id, title: item.title, conditions: conditions(item),
+        salary: formatSalary(item.salary_from, item.salary_to, item.currency),
+      })),
+    });
   }
 }
 

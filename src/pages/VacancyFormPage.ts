@@ -2,6 +2,7 @@ import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '..
 import { getCompanyInitial, mountCardImages } from '../components/profile-images';
 import { mountFormSteps } from '../components/form-steps';
 import { updateEditorSummary } from '../components/editor-summary';
+import { formatVacancyDeadline } from '../components/vacancy-deadline';
 import { workLabel } from '../components/work-options';
 import { formatSalary } from '@hirenoon/format';
 import {
@@ -34,7 +35,6 @@ const CURRENCIES: { code: Currency; label: string }[] = [
 
 // Сумма с пробелами между разрядами.
 const salaryFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-const deadlineFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * Поля формы вакансии.
@@ -266,6 +266,7 @@ export default class VacancyFormPage implements Page {
 
     this.#container.innerHTML = template({
       vacancy, company: this.#company, companyInitial: getCompanyInitial(this.#company), logo: this.#logo,
+      deadline: formatVacancyDeadline(vacancy.apply_until),
       heading: this.#heading,
       isEdit: this.#id !== null,
       submitLabel: this.#id === null ? 'Опубликовать вакансию' : 'Сохранить',
@@ -296,9 +297,9 @@ export default class VacancyFormPage implements Page {
   /**
    * Обновляет сводку и то, как вакансия будет выглядеть для соискателя.
    * @param form Открытая форма вакансии.
-   * @param vacancy Исходные направления и срок приёма откликов.
+   * @param vacancy Исходные направления.
    */
-  #updateReview(form: HTMLFormElement, vacancy: Partial<Pick<Vacancy, 'categories' | 'apply_until'>>): void {
+  #updateReview(form: HTMLFormElement, vacancy: Partial<Pick<Vacancy, 'categories'>>): void {
     const { salaryFrom, salaryTo, currency, description } = form.elements as VacancyFormElements;
     const from = parseSalary(salaryFrom.value);
     const to = parseSalary(salaryTo.value);
@@ -312,8 +313,6 @@ export default class VacancyFormPage implements Page {
     const employment = workLabel('employment_type', details.employment_type);
     const schedule = workLabel('work_schedule', details.work_schedule);
     const experience = workLabel('experience_level', details.experience_level);
-    const deadlineDate = vacancy.apply_until ? Date.parse(vacancy.apply_until) : NaN;
-    const deadline = Number.isFinite(deadlineDate) ? `Приём откликов до ${deadlineFormat.format(deadlineDate)}` : 'Срок приёма не указан';
     updateEditorSummary(form, {
       company: this.#company ?? '',
       logo: this.#logo ? 'Логотип указан' : 'Логотип не загружен',
@@ -325,7 +324,6 @@ export default class VacancyFormPage implements Page {
       schedule,
       experience,
       'experience-line': experience ? `Опыт: ${experience}` : '',
-      deadline,
       'location-format': [details.city, format].filter(Boolean).join(' · '),
       'employment-schedule': [employment, schedule].filter(Boolean).join(' · '),
       description: description.value.trim().slice(0, 500),
@@ -363,10 +361,10 @@ export default class VacancyFormPage implements Page {
     options.closest('fieldset')!.setAttribute('aria-invalid', String(exceeds && !hidden.disabled));
     if (exceeds) {
       hint.textContent = hidden.disabled
-        ? `Текущий лимит — ${limit}. Сохранённые направления можно оставить.`
-        : `Выбрано ${selected}. Сократите число направлений до ${limit}.`;
+        ? `Текущий лимит — ${limit}. Сохранённые направления можно оставить`
+        : `Выбрано ${selected}. Сократите число направлений до ${limit}`;
     } else {
-      hint.textContent = `Выбрано ${selected} из ${limit}.`;
+      hint.textContent = `Выбрано ${selected} из ${limit}`;
     }
   }
 
@@ -497,7 +495,7 @@ export default class VacancyFormPage implements Page {
     if (this.#form !== null && this.#snapshot() !== this.#initialValues) {
       const isConfirmed = await confirmAction({
         title: 'Отменить изменения?',
-        text: 'Несохранённые изменения будут потеряны.',
+        text: 'Несохранённые изменения будут потеряны',
         confirmLabel: 'Отменить',
         cancelLabel: 'Остаться',
       });

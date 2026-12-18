@@ -101,7 +101,7 @@ async function perform(operation: () => Promise<void>, success = ''): Promise<vo
     await operation();
     status.textContent = success;
   } catch (error) {
-    status.textContent = advancedError(error, 'Не удалось выполнить действие. Повторите попытку.');
+    status.textContent = advancedError(error, 'Не удалось выполнить действие. Повторите попытку');
   } finally {
     busy = fields.disabled = submit.disabled = remove.disabled = false;
   }
@@ -134,22 +134,22 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   const steps = readSteps();
   if (steps.at(-1)?.percentage !== 100 || steps.some((step, i) => i > 0 && step.percentage <= steps[i - 1].percentage)) {
-    status.textContent = 'Проценты должны идти по возрастанию, последний этап — 100%.';
+    status.textContent = 'Проценты должны идти по возрастанию, последний этап — 100%';
     return;
   }
   void perform(async () => {
     const saved = await savePolicy({ name: name.value.trim(), steps }, Number(select.value) || undefined);
     policies = [...policies.filter((entry) => entry.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name));
     renderPolicies(saved.id);
-  }, 'Регламент сохранён.');
+  }, 'Регламент сохранён');
 });
 
 remove.addEventListener('click', () => {
   const id = Number(select.value);
-  if (!id || !window.confirm(`Удалить регламент «${name.value}»? Запущенные раскатки продолжатся по сохранённым этапам.`)) { return; }
+  if (!id || !window.confirm(`Удалить регламент «${name.value}»? Запущенные раскатки продолжатся по сохранённым этапам`)) { return; }
   void perform(async () => {
     await deletePolicy(id);
     policies = policies.filter((entry) => entry.id !== id);
     renderPolicies();
-  }, 'Регламент удалён.');
+  }, 'Регламент удалён');
 });

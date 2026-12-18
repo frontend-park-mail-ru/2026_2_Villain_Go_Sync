@@ -1,8 +1,9 @@
 import { openApplicantPreview } from '../components/ApplicantPreview';
 import { applicationStatuses } from '../components/application-status';
 import { mountCardImages } from '../components/profile-images';
-import { getEmployerApplicants, type Applicant } from '../api';
-import { renderPagination } from '../components/pagination';
+import { getEmployerApplicantsPage, getEmployerVacancies, type Applicant } from '../api';
+import { CursorResults } from '../components/CursorResults';
+import { LoadMore } from '../components/LoadMore';
 import type { Page } from '../router';
 import template from './ApplicantsPage.hbs';
 import resultsTemplate from './ApplicantsResults.hbs';
@@ -26,22 +27,23 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-
  */
 export default class ApplicantsPage implements Page {
   #abortController = new AbortController();
-  #applicants: Applicant[] | null = null;
-  #searchResults: Applicant[] | null = null;
-  #searchError = '';
+  #results = new CursorResults<Applicant>((applicant) => applicant.application_id);
+  #loaded = false;
+  #searchError?: string;
   #searchRequest?: AbortController;
   #searchTimer?: number;
   #query = '';
   #vacancy = 0;
   #days = 0;
+  #period: { appliedFrom?: string; appliedTo?: string } = {};
   #compact = window.matchMedia('(max-width: 768px), (hover: none) and (pointer: coarse)');
   #selectedView?: string;
   #boardStage = '';
-  #page = 1;
   #search!: HTMLFormElement;
   #input!: HTMLInputElement;
   #content!: HTMLElement;
   #loadingStatus!: HTMLElement;
+  #more!: LoadMore;
 
   /** @returns Выбранный вид или вид по умолчанию для текущего экрана. */
   get #view(): string {
@@ -59,6 +61,7 @@ export default class ApplicantsPage implements Page {
     this.#input = this.#search.querySelector<HTMLInputElement>('#applicants-query')!;
     this.#content = container.querySelector<HTMLElement>('.applicants__content')!;
     this.#loadingStatus = container.querySelector<HTMLElement>('.applicants__loading-status')!;
+    this.#more = new LoadMore(container, () => { void this.#load(true); });
 
     this.#search.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -77,8 +80,8 @@ export default class ApplicantsPage implements Page {
       for (const button of viewButtons) {
         button.setAttribute('aria-pressed', String(button.dataset.view === this.#view));
       }
-      if (this.#applicants) { this.#renderList(); }
-      else if (this.#content.ariaBusy === 'true') { this.#renderLoading(); }
+      if (this.#content.inert) { this.#renderLoading(); }
+      else if (this.#loaded || this.#searchError) { this.#renderList(); }
     };
     for (const button of viewButtons) {
       button.addEventListener('click', () => {
@@ -99,14 +102,14 @@ export default class ApplicantsPage implements Page {
     });
 
     const openPreview = (id: number, nextStage?: string, chooseStage = false): void => {
-      const applicant = (this.#searchResults ?? this.#applicants)?.find((item) => item.application_id === id);
+      const applicant = this.#results.items.find((item) => item.application_id === id);
       if (!applicant) { return; }
       const date = new Date(applicant.applied_at);
       openApplicantPreview(container, applicant, {
         date: Number.isNaN(date.getTime()) ? '' : dateFormat.format(date),
         actionTitle: chooseStage ? 'Изменить этап отклика' : undefined,
         chooseStage,
-      }, this.#abortController.signal, () => this.#refreshStatus(applicant), nextStage);
+      }, this.#abortController.signal, () => this.#renderList(), nextStage);
     };
 
     let dragged: HTMLElement | null = null;
@@ -132,25 +135,26 @@ export default class ApplicantsPage implements Page {
 
     this.#content.addEventListener('click', (event) => {
       const target = event.target as Element;
-      const page = target.closest<HTMLElement>('[data-page]')?.dataset.page;
       const action = target.closest<HTMLElement>('[data-action]')?.dataset.action;
 
       const preview = target.closest<HTMLElement>('[data-preview]');
       if (preview) {
         openPreview(Number(preview.dataset.preview), undefined, preview.hasAttribute('data-change-stage'));
-      } else if (page) {
-        this.#page = Number(page);
-        this.#renderList();
-        window.scrollTo(0, 0);
       } else if (action === 'reset') {
         this.#search.reset();
       } else if (action === 'retry') {
-        if (this.#query || this.#vacancy || this.#days) { void this.#loadSearch(); }
-        else { void this.#load(); }
+        void this.#load();
       }
     });
 
-    this.#load();
+    const initialVacancy = Number(new URLSearchParams(location.search).get('vacancy'));
+    if (Number.isSafeInteger(initialVacancy) && initialVacancy > 0) {
+      this.#vacancy = initialVacancy;
+      this.#addVacancyOptions([[initialVacancy, 'Выбранная вакансия']]);
+      (this.#search.elements.namedItem('vacancy') as HTMLSelectElement).value = String(initialVacancy);
+    }
+    void this.#load();
+    void this.#loadVacancyOptions();
   }
 
   /**
@@ -161,47 +165,95 @@ export default class ApplicantsPage implements Page {
     this.#cancelSearch();
   }
 
-  /**
-   * Загружает общий список откликов работодателя.
-   */
-  async #load(): Promise<void> {
-    const { signal } = this.#abortController;
-
-    this.#applicants = null;
-    this.#search.inert = true;
-    this.#search.hidden = false;
-    this.#setLoading('Загрузка откликов');
-    this.#renderLoading();
+  /** @param append Дозагрузить отклики с теми же фильтрами. */
+  async #load(append = false): Promise<void> {
+    const cursor = append ? this.#results.nextCursor : undefined;
+    if (append && (!cursor || this.#searchRequest || this.#searchTimer !== undefined)) { return; }
+    this.#cancelSearch();
+    this.#searchRequest = new AbortController();
+    const { signal } = this.#searchRequest;
+    this.#searchError = undefined;
+    if (append) {
+      this.#more.update(true, true);
+      this.#setLoading('Загрузка откликов', false);
+    } else {
+      this.#results.reset();
+      this.#more.update(false);
+      this.#search.hidden = false;
+      this.#search.inert = !this.#loaded;
+      const now = Date.now();
+      this.#period = this.#days ? {
+        appliedFrom: new Date(now - (this.#days - 1) * DAY_MS).toISOString().slice(0, 10),
+        appliedTo: new Date(now).toISOString().slice(0, 10),
+      } : {};
+      this.#setLoading(this.#loaded ? 'Поиск откликов' : 'Загрузка откликов');
+      if (!this.#loaded) { this.#renderLoading(); }
+    }
 
     try {
-      this.#applicants = (await getEmployerApplicants({ signal }))
-        .sort((a, b) => new Date(b.applied_at).getTime() - new Date(a.applied_at).getTime());
+      const page = await getEmployerApplicantsPage({ query: this.#query, vacancyId: this.#vacancy, ...this.#period },
+        { limit: PAGE_SIZE, cursor, signal });
+      if (signal.aborted) { return; }
+      this.#addVacancyOptions(page.items.map(({ vacancy_id, vacancy_title }) => [vacancy_id, vacancy_title]));
+      const { appliedFrom, appliedTo } = this.#period;
+      const records = page.items.filter((applicant) => {
+        if (this.#vacancy && applicant.vacancy_id !== this.#vacancy) { return false; }
+        if (!appliedFrom || !appliedTo || applicant.status_history !== undefined) { return true; }
+        const appliedAt = Date.parse(applicant.applied_at);
+        return appliedAt >= Date.parse(appliedFrom) && appliedAt < Date.parse(appliedTo) + DAY_MS;
+      });
+      if (page.legacy) { records.sort((a, b) => Date.parse(b.applied_at) - Date.parse(a.applied_at)); }
+      const previousCount = this.#results.items.length;
+      this.#results.append(page, records);
+      this.#loaded = true;
+      this.#renderList();
+      const available = Boolean(this.#results.nextCursor);
+      if (append) {
+        const links = [...this.#content.querySelectorAll<HTMLAnchorElement>('a[href^="/applicants/"]')];
+        const newPaths = new Set(this.#results.items.slice(previousCount).map(({ application_id }) => `/applicants/${application_id}`));
+        const firstNew = links.find((link) => newPaths.has(link.pathname));
+        const fallback = this.#content.querySelector<HTMLElement>('[data-board-stage]') ?? links.at(-1);
+        this.#more.complete(available, firstNew, fallback);
+      } else { this.#more.update(available); }
     } catch (error) {
-      if (!signal.aborted) {
-        this.#search.hidden = true;
-        this.#content.innerHTML = resultsTemplate({ error: (error as Error).message });
+      if (signal.aborted) { return; }
+      if (append) { this.#more.update(true, false, true); }
+      else {
+        this.#search.hidden = !this.#loaded;
+        this.#searchError = (error as Error).message || 'Ошибка поиска';
+        this.#renderList();
       }
-
-      return;
     } finally {
-      this.#search.inert = false;
-      this.#setLoading();
+      if (!signal.aborted) {
+        this.#searchRequest = undefined;
+        this.#search.inert = false;
+        this.#setLoading();
+      }
     }
+  }
 
-    if (signal.aborted) { return; }
+  /** Загружает варианты фильтра отдельно от страниц откликов. */
+  async #loadVacancyOptions(): Promise<void> {
+    const { signal } = this.#abortController;
+    const vacancies = await getEmployerVacancies({ signal }).catch(() => []);
+    if (!signal.aborted) { this.#addVacancyOptions(vacancies.map(({ id, title }) => [id, title])); }
+  }
 
+  /** @param vacancies Идентификаторы и названия вакансий для фильтра. */
+  #addVacancyOptions(vacancies: [number, string][]): void {
     const select = this.#search.elements.namedItem('vacancy') as HTMLSelectElement;
-    const vacancies = new Map(this.#applicants.map((item) => [item.vacancy_id, item.vacancy_title]));
-    const initialVacancy = Number(new URLSearchParams(location.search).get('vacancy'));
-    if (Number.isSafeInteger(initialVacancy) && initialVacancy > 0 && !vacancies.has(initialVacancy)) {
-      vacancies.set(initialVacancy, 'Выбранная вакансия');
+    const options = new Map([...select.options].map((option) => [option.value, option]));
+    for (const [id, title] of vacancies) {
+      if (!Number.isSafeInteger(id) || id <= 0 || !title) { continue; }
+      const value = String(id);
+      const option = options.get(value);
+      if (option) { option.text = title; }
+      else {
+        const option = new Option(title, value);
+        select.add(option);
+        options.set(value, option);
+      }
     }
-    select.options.length = 1;
-    for (const [id, title] of vacancies) { select.add(new Option(title, String(id))); }
-    if (vacancies.has(initialVacancy)) {
-      select.value = String(initialVacancy);
-      this.#applyFilters(true);
-    } else { this.#renderList(); }
   }
 
   /** Показывает заглушки для выбранного вида откликов. */
@@ -229,29 +281,26 @@ export default class ApplicantsPage implements Page {
     const vacancy = Number(filters.get('vacancy'));
     const days = Number(filters.get('days'));
     const queryChanged = query !== this.#query;
-    this.#page = 1;
 
     if (queryChanged || vacancy !== this.#vacancy || days !== this.#days) {
+      if (vacancy !== this.#vacancy) {
+        const url = new URL(location.href);
+        if (vacancy) { url.searchParams.set('vacancy', String(vacancy)); }
+        else { url.searchParams.delete('vacancy'); }
+        history.replaceState(history.state, '', url);
+      }
       this.#query = query;
       this.#vacancy = vacancy;
       this.#days = days;
       this.#cancelSearch();
-      this.#searchError = '';
-      if (query || vacancy || days) {
-        if (immediately || !queryChanged || !query) { void this.#loadSearch(); }
-        else {
-          this.#setLoading('Поиск откликов');
-          this.#searchTimer = window.setTimeout(() => { void this.#loadSearch(); }, SEARCH_DELAY);
-        }
-        return;
+      this.#more.update(false);
+      if (immediately || !queryChanged || !query) { void this.#load(); }
+      else {
+        this.#setLoading('Поиск откликов');
+        this.#searchTimer = window.setTimeout(() => { void this.#load(); }, SEARCH_DELAY);
       }
-      this.#searchResults = null;
-      this.#setLoading();
-    }
-    if (immediately && this.#searchTimer !== undefined) {
-      void this.#loadSearch();
-    } else if (!this.#searchRequest && this.#searchTimer === undefined) {
-      this.#renderList();
+    } else if (immediately && this.#searchTimer !== undefined) {
+      void this.#load();
     }
   }
 
@@ -263,79 +312,27 @@ export default class ApplicantsPage implements Page {
     this.#searchRequest = undefined;
   }
 
-  /** Загружает найденные сервером отклики для текущего запроса и вакансии. */
-  async #loadSearch(): Promise<void> {
-    this.#cancelSearch();
-    this.#searchRequest = new AbortController();
-    const { signal } = this.#searchRequest;
-    this.#searchError = '';
-    this.#setLoading('Поиск откликов');
-    try {
-      const now = Date.now();
-      const appliedFrom = this.#days ? new Date(now - (this.#days - 1) * DAY_MS).toISOString().slice(0, 10) : undefined;
-      const appliedTo = this.#days ? new Date(now).toISOString().slice(0, 10) : undefined;
-      const results = await getEmployerApplicants({ signal, query: this.#query, vacancyId: this.#vacancy, appliedFrom, appliedTo });
-      if (signal.aborted) { return; }
-      this.#searchResults = appliedFrom && appliedTo ? results.filter((applicant) =>
-        applicant.status_history !== undefined ||
-        (Date.parse(applicant.applied_at) >= Date.parse(appliedFrom) && Date.parse(applicant.applied_at) < Date.parse(appliedTo) + DAY_MS),
-      ) : results;
-      this.#page = 1;
-    } catch (error) {
-      if (!signal.aborted) { this.#searchError = (error as Error).message || 'Ошибка поиска'; }
-    } finally {
-      if (!signal.aborted) {
-        this.#searchRequest = undefined;
-        this.#renderList();
-        this.#setLoading();
-      }
-    }
-  }
-
   /**
    * Объявляет состояние загрузки списка.
    * @param message Сообщение для скринридера.
+   * @param lock Сделать старую выдачу неактивной на время запроса с новыми фильтрами.
    */
-  #setLoading(message = ''): void {
+  #setLoading(message = '', lock = true): void {
     this.#content.ariaBusy = String(Boolean(message));
-    this.#content.inert = Boolean(message);
+    this.#content.inert = Boolean(message) && lock;
     this.#loadingStatus.textContent = message;
   }
 
-  /**
-   * Отражает сохранённый этап в общем списке и поисковой выдаче.
-   * @param applicant Отклик с новым этапом.
-   */
-  #refreshStatus(applicant: Applicant): void {
-    for (const items of [this.#applicants, this.#searchResults]) {
-      const item = items?.find(({ application_id }) => application_id === applicant.application_id);
-      if (item && item !== applicant) { Object.assign(item, applicant); }
-    }
-    if (this.#searchRequest) { void this.#loadSearch(); }
-    this.#renderList();
-  }
-
-  /**
-   * Рисует текущую страницу откликов, подходящих под запрос, или пустое состояние.
-   */
+  /** Рисует загруженные отклики или пустое состояние. */
   #renderList(): void {
     if (this.#searchError) {
       this.#content.innerHTML = resultsTemplate({ error: this.#searchError });
       return;
     }
-    const found = (this.#searchResults ?? this.#applicants ?? []).filter(
-      (applicant) => !this.#vacancy || applicant.vacancy_id === this.#vacancy,
-    );
-    const pageCount = Math.ceil(found.length / PAGE_SIZE);
-
-    this.#page = Math.min(this.#page, Math.max(pageCount, 1));
-
-    this.#search.hidden = false;
-
+    const found = this.#results.items;
     const board = this.#view === 'board';
     const compactBoard = board && this.#compact.matches;
-    const records = board ? found : found.slice((this.#page - 1) * PAGE_SIZE, this.#page * PAGE_SIZE);
-    const applicants = records.map((applicant) => {
+    const applicants = found.map((applicant) => {
       const date = new Date(applicant.applied_at);
 
       return {
@@ -363,14 +360,14 @@ export default class ApplicantsPage implements Page {
       ? columns.find(({ type }) => type === this.#boardStage) ?? columns.find(({ count }) => count > 0)
       : undefined;
     this.#content.innerHTML = resultsTemplate({
-      applicants, total: found.length, hasResults: applicants.length > 0,
+      applicants, total: this.#results.total ?? found.length, hasResults: applicants.length > 0,
       board, compactBoard, table: this.#view === 'table',
+      boardHasMore: board && Boolean(this.#results.nextCursor),
       columns: activeColumn ? [activeColumn] : columns,
       boardStages: activeColumn
         ? columns.map(({ type, title, count }) => ({ type, title, count, selected: type === activeColumn.type }))
         : [],
       hasQuery: Boolean(this.#query || this.#vacancy || this.#days),
-      pagination: board ? '' : renderPagination(this.#page, pageCount),
     });
     mountCardImages(this.#content);
   }

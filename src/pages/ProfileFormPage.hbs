@@ -17,7 +17,7 @@
       <h2 class="empty-state__title">Не удалось загрузить профиль</h2>
       <p class="empty-state__text">{{error}}</p>
       {{#if canRetry}}
-        <button class="button button_secondary empty-state__button" type="button" data-action="retry">
+        <button class="button empty-state__button" type="button" data-action="retry">
           Повторить
         </button>
       {{/if}}
@@ -124,7 +124,7 @@
                 </label>
               </div>
               <label class="field">Условия и преимущества
-                <textarea class="field__input" name="benefits" data-extra></textarea>
+                <textarea class="field__input field__textarea" name="benefits" data-extra></textarea>
                 <span class="field__message" aria-live="polite"></span>
               </label>
               <label class="field">Адрес офиса
@@ -138,7 +138,7 @@
               {{> "../components/EditorRecords" group="culture" label="Добавить запись о команде"}}
             </section>
           {{else}}
-            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 1 из 4 · Личные данные.">
+            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 1 из 4 · Личные данные">
               <h2>Личные данные</h2>
               <div data-image-editor></div>
               <div class="edit-form__row">
@@ -230,11 +230,11 @@
                 <span class="field__message" aria-live="polite"></span>
               </label>
             </section>
-            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 2 из 4 · Опыт работы.">
+            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 2 из 4 · Опыт работы">
               <h2>Опыт работы</h2>
               {{> "../components/EditorRecords" group="experience_items" label="Добавить место работы" seeker=true}}
             </section>
-            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 3 из 4 · Образование и навыки.">
+            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 3 из 4 · Образование и навыки">
               <h2>Образование и навыки</h2>
               {{> "../components/EditorRecords" group="education_items" label="Добавить образование"}}
               <label class="field">Навыки
@@ -242,7 +242,7 @@
                 <span class="field__message" aria-live="polite"></span>
               </label>
             </section>
-            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 4 из 4 · Проекты и проверка.">
+            <section class="editor__panel" tabindex="-1" data-panel data-instructions="Шаг 4 из 4 · Проекты и проверка">
               <h2>Проекты и проверка</h2>
               {{> "../components/EditorRecords" group="projects" label="Добавить проект"}}
               <h2>Проверка данных профиля</h2>
@@ -262,7 +262,7 @@
           {{else}}
             <h2>Профиль и резюме</h2>
             <small>Как устроены данные</small>
-            <p>Данные профиля можно использовать при создании нескольких резюме.</p>
+            <p>Данные профиля можно использовать при создании нескольких резюме</p>
           {{/if}}
         </aside>
       </div>
@@ -270,7 +270,7 @@
         {{#unless isCompany}}
           <button type="button" class="button button_outline" data-back>← Назад</button>
         {{/unless}}
-        <button type="submit" class="button button_secondary edit-form__submit">{{#if isCompany}}Сохранить компанию{{else}}Сохранить профиль{{/if}}</button>
+        <button type="submit" class="button edit-form__submit">{{#if isCompany}}Сохранить компанию{{else}}Сохранить профиль{{/if}}</button>
         <button type="button" class="button button_ghost" data-action="cancel">Отмена</button>
       </div>
     </form>

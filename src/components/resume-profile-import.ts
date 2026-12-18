@@ -87,10 +87,10 @@ export function mountResumeProfileImport(
       const profile = await getRequiredProfile('seeker', requestSignal);
       if (requestSignal.aborted) { return; }
       groups = profile && 'first_name' in profile ? profileGroups(profile, career) : [];
-      picker.innerHTML = template({ title, groups, message: 'В профиле нет записей для этого раздела.' });
+      picker.innerHTML = template({ title, groups, message: 'В профиле нет записей для этого раздела' });
     } catch {
       if (requestSignal.aborted) { return; }
-      picker.innerHTML = template({ title, message: 'Не удалось загрузить профиль.', retry: true });
+      picker.innerHTML = template({ title, message: 'Не удалось загрузить профиль', retry: true });
     } finally {
       if (pending === request) { pending = null; }
     }
@@ -140,7 +140,7 @@ export function mountResumeProfileImport(
     }
     close(true);
     if (limited) {
-      showToast(added ? 'Часть записей не поместилась. В резюме достигнут лимит.' : 'В резюме достигнут лимит записей.', 'error');
+      showToast(added ? 'Часть записей не поместилась. В резюме достигнут лимит' : 'В резюме достигнут лимит записей', 'error');
     } else {
       showToast(added ? 'Выбранные записи добавлены в резюме' : 'Выбранные записи уже есть в резюме');
     }

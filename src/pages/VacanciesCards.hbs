@@ -1,5 +1,6 @@
 {{#each vacancies}}
   <article class="vacancy-card">
+    {{> "../components/FavoriteButton"}}
     {{#if company}}
       <div class="vacancy-card__company">
         <span class="vacancy-card__logo" data-image-url="{{logoUrl}}" aria-hidden="true">{{companyInitial}}</span>
@@ -14,12 +15,23 @@
     {{#if tags.length}}
       <div class="vacancy-card__tags">
         {{#each tags}}
-          <span class="chip">{{this}}</span>
+          {{#if ../isSavedCard}}
+            <span class="chip">{{this}}</span>
+          {{else}}
+            <button class="chip" type="button" data-card-category="{{this}}">{{this}}</button>
+          {{/if}}
         {{/each}}
       </div>
     {{/if}}
     <div class="vacancy-card__footer">
       <p class="vacancy-card__date">{{published}}</p>
     </div>
+    {{#if isSavedCard}}
+      <div class="vacancy-note">
+        <strong>Личная заметка</strong>
+        <button class="icon-button vacancy-note__edit" type="button" data-edit-note="{{id}}" aria-label="Редактировать заметку"></button>
+        <p class="vacancy-note__text">{{note}}</p>
+      </div>
+    {{/if}}
   </article>
 {{/each}}

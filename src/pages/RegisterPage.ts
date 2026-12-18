@@ -76,7 +76,7 @@ export default class RegisterPage implements Page {
     const emailError = getEmailError(email.value.trim());
     const passwordError = getPasswordError(password.value);
 
-    // Ошибка пароля показывается под полем вместо подсказки, остальные — во всплывающем уведомлении.
+    // Ошибка пароля показывается рядом с требованиями, остальные — во всплывающем уведомлении.
     setFieldInvalid(email, Boolean(emailError));
     setFieldError(password, passwordError);
 
@@ -102,13 +102,13 @@ export default class RegisterPage implements Page {
     } catch (error) {
       if (this.#awaitingSession && error instanceof ApiError && error.status === 401) {
         if (!this.#isDestroyed) {
-          showToast('Аккаунт создан. Войдите с указанной почтой и паролем.', 'error');
+          showToast('Аккаунт создан. Войдите с указанной почтой и паролем', 'error');
           void this.#router.navigate(authPath('/login'));
         }
         return;
       }
       if (!this.#isDestroyed) {
-        showToast(this.#awaitingSession ? 'Аккаунт создан. Повторите проверку входа.' : (error as Error).message, 'error');
+        showToast(this.#awaitingSession ? 'Аккаунт создан. Повторите проверку входа' : (error as Error).message, 'error');
       }
       return;
     } finally {

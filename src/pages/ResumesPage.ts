@@ -41,6 +41,9 @@ export default class ResumesPage implements Page {
       event.preventDefault();
       this.#setQuery(this.#input.value);
     });
+    this.#input.addEventListener('input', () => {
+      if (!this.#input.value && this.#query) { this.#setQuery(''); }
+    });
 
     this.#content.addEventListener('click', (event) => {
       const target = event.target as Element;
@@ -147,7 +150,7 @@ export default class ResumesPage implements Page {
 
     const isConfirmed = await confirmAction({
       title: typeof idOrDraftPath === 'string' ? 'Удалить черновик?' : 'Удалить резюме?',
-      text: 'Восстановить его после удаления не получится.',
+      text: 'Восстановить его после удаления не получится',
       confirmLabel: 'Удалить',
       cancelLabel: 'Отмена',
     });

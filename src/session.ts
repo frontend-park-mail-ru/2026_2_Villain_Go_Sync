@@ -11,6 +11,14 @@ export interface SessionUser {
 }
 
 const listeners = new Set<() => void>();
+const sessionChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('hirenoon:session') : null;
+let logoutVersion = 0;
+
+sessionChannel?.addEventListener('message', (event) => {
+  if (event.data !== 'logout') { return; }
+  logoutVersion++;
+  setCurrentUser(null);
+});
 
 // Сессия живёт в HttpOnly-cookie, из JavaScript её не видно — здесь хранится только то, что сообщил бэкенд.
 let currentUser: SessionUser | null = null;
@@ -52,7 +60,21 @@ export function setCurrentUser(user: SessionUser | null): void {
 /**
  * Подписывает на вход и выход пользователя.
  * @param listener Вызывается, когда пользователь вошёл или вышел.
+ * @param signal Завершает подписку при уходе со страницы.
  */
-export function onSessionChange(listener: () => void): void {
+export function onSessionChange(listener: () => void, signal?: AbortSignal): void {
   listeners.add(listener);
+  signal?.addEventListener('abort', () => listeners.delete(listener), { once: true });
+}
+
+/** Убирает подтверждённую сессию из всех открытых вкладок сайта. */
+export function publishLogout(): void {
+  logoutVersion++;
+  setCurrentUser(null);
+  sessionChannel?.postMessage('logout');
+}
+
+/** @returns Версию выхода, чтобы старый ответ о сессии не восстановил её после выхода. */
+export function getLogoutVersion(): number {
+  return logoutVersion;
 }

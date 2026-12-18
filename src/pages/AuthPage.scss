@@ -105,6 +105,8 @@
     gap: 16px;
   }
 
+  &__submit { display: grid; }
+
   &__footer {
     margin: 0;
     line-height: 24px;

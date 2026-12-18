@@ -54,7 +54,8 @@ test('проверка вакансии показывает условия и �
   });
   await page.goto('/vacancies/new');
   const preview = page.locator('.editor__preview');
-  await expect(preview).toContainText('Срок приёма не указан');
+  await expect(page.getByRole('heading', { name: 'Создание вакансии', exact: true })).toBeVisible();
+  await expect(preview.getByText('Приём откликов до')).toHaveCount(0);
   await page.goto('/vacancies/9/edit');
   await page.locator('[data-category-picker] summary').click();
   await page.getByRole('checkbox', { name: 'Аналитика' }).check();
@@ -68,6 +69,7 @@ test('проверка вакансии показывает условия и �
   await expect(preview.getByRole('list', { name: 'Направления' }).getByRole('listitem')).toHaveText(['ИТ', 'Аналитика']);
   await page.locator('[data-step]').nth(3).click();
   const review = page.getByRole('region', { name: 'Проверка вакансии' });
+  await expect(review).toContainText('Срок приёма откликов · Только просмотр');
   await expect(review).toContainText('09:00–18:00');
   await expect(review).toContainText('Большая Тульская, 13');
   await expect(review).toContainText('ДМС и обучение');

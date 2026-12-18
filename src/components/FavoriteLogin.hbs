@@ -1,0 +1,13 @@
+<dialog class="modal favorite-dialog" aria-labelledby="favorite-login-title">
+  <div class="modal__content">
+    <h2 class="modal__title" id="favorite-login-title">Войдите в аккаунт</h2>
+    <p class="modal__text">Чтобы добавить вакансию в избранное, сначала войдите или создайте аккаунт.</p>
+    <div class="favorite-dialog__vacancy">
+      {{> "./Heart"}}
+      <div>{{title}}{{#if company}} · {{company}}{{/if}}<small>Ещё не добавлено в избранное</small></div>
+    </div>
+    {{> "./LoginForm" inlineRegister=true}}
+    <small>После входа как соискатель вы найдёте вакансию в разделе «Избранное».</small>
+  </div>
+  <button class="modal__close" type="button" aria-label="Закрыть">×</button>
+</dialog>

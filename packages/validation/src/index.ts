@@ -15,7 +15,7 @@ export function getEmailError(email: string): string {
   const [local = '', domain = ''] = email.split('@');
   if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email) || local.length > 64 ||
     local.startsWith('.') || local.endsWith('.') || local.includes('..') || !isValidHostname(domain)) {
-    return 'Введите корректный адрес электронной почты';
+    return 'Введите электронную почту в формате name@example.com';
   }
 
   return '';

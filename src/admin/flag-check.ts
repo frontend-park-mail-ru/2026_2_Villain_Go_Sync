@@ -9,11 +9,11 @@ const submit = document.querySelector<HTMLButtonElement>('#flag-check-submit')!;
 const feedback = document.querySelector<HTMLElement>('#flag-check-feedback')!;
 
 const explanations: ReadonlyMap<string, string> = new Map([
-  ['globally_disabled', 'Флаг выключен для всех.'],
-  ['forced_include', 'Пользователь в списке принудительного включения.'],
-  ['forced_exclude', 'Пользователь в списке принудительного исключения.'],
-  ['rollout_included', 'Пользователь попал в процент раскатки.'],
-  ['rollout_excluded', 'Пользователь вне процента раскатки.'],
+  ['globally_disabled', 'Флаг выключен для всех'],
+  ['forced_include', 'Пользователь в списке принудительного включения'],
+  ['forced_exclude', 'Пользователь в списке принудительного исключения'],
+  ['rollout_included', 'Пользователь попал в процент раскатки'],
+  ['rollout_excluded', 'Пользователь вне процента раскатки'],
 ]);
 
 let flagId: number | undefined;
@@ -46,15 +46,15 @@ export function prepareFlagCheck(id?: number): void {
  */
 function getErrorMessage(error: unknown, userId: string): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) { return 'Сессия истекла. Войдите в HireNoon.'; }
-    if (error.status === 403) { return 'У вас нет доступа к проверке флага.'; }
-    if (error.status === 404) { return 'Флаг больше недоступен. Обновите каталог.'; }
-    if (error.status === 400) { return 'Проверьте формат ID пользователя.'; }
+    if (error.status === 401) { return 'Сессия истекла. Войдите в HireNoon'; }
+    if (error.status === 403) { return 'У вас нет доступа к проверке флага'; }
+    if (error.status === 404) { return 'Флаг больше недоступен. Обновите каталог'; }
+    if (error.status === 400) { return 'Проверьте формат ID пользователя'; }
     if (error.status === 422 && error.body === 'product user does not exist') {
-      return `Пользователь с ID ${userId} не найден.`;
+      return `Пользователь с ID ${userId} не найден`;
     }
   }
-  return 'Не удалось проверить флаг. Повторите попытку.';
+  return 'Не удалось проверить флаг. Повторите попытку';
 }
 
 /**
@@ -74,10 +74,10 @@ async function checkFlag(id: number, userId: string): Promise<void> {
     const title = document.createElement('strong');
     title.textContent = `Для пользователя ${userId} флаг ${result.enabled ? 'включён' : 'выключен'}`;
     const details = document.createElement('p');
-    const explanation = explanations.get(result.reason) ?? 'Проверьте настройки раскатки флага.';
+    const explanation = explanations.get(result.reason) ?? 'Проверьте настройки раскатки флага';
     details.textContent = result.bucket === undefined
       ? explanation
-      : `${explanation} Раскатка ${result.rollout}%, группа ${result.bucket}.`;
+      : `${explanation}. Раскатка ${result.rollout}%, группа ${result.bucket}`;
     feedback.dataset.tone = result.enabled ? 'on' : 'off';
     feedback.replaceChildren(title, details);
   } catch (error) {

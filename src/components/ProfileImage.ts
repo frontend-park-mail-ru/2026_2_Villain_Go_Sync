@@ -37,9 +37,11 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
   const renderImage = (): void => {
     const url = file === null ? '' : previewUrl || savedUrl;
     if (url && image.getAttribute('src') !== url) {
+      image.removeAttribute('srcset');
       image.src = url;
       image.hidden = false;
     } else if (!url) {
+      image.removeAttribute('srcset');
       image.removeAttribute('src');
       image.hidden = true;
     }
@@ -61,6 +63,10 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       message.textContent = 'Не удалось загрузить сохранённое изображение. Можно выбрать новое';
     }
   }, { signal });
+  image.addEventListener('profile-image-removed', () => {
+    savedUrl = '';
+    renderImage();
+  }, { signal });
   renderImage();
   input.addEventListener('change', () => {
     const selected = input.files?.[0];
@@ -78,7 +84,7 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       file = selected;
       previewUrl = url;
       renderPreview();
-      message.textContent = 'Изображение выбрано. Оно сохранится вместе с профилем.';
+      message.textContent = 'Изображение выбрано. Оно сохранится вместе с профилем';
     }, () => {
       if (reading === request && !signal.aborted) {
         message.textContent = 'Не удалось открыть изображение. Выберите другой файл';
@@ -94,14 +100,14 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
     file = savedUrl ? null : undefined;
     previewUrl = '';
     renderPreview();
-    message.textContent = savedUrl ? 'Изображение будет удалено при сохранении профиля.' : 'Выбор изображения отменён.';
+    message.textContent = savedUrl ? 'Изображение будет удалено при сохранении профиля' : 'Выбор изображения отменён';
   }, { signal });
   restore.addEventListener('click', () => {
     reading = null;
     file = undefined;
     previewUrl = '';
     renderPreview();
-    message.textContent = 'Изменение изображения отменено.';
+    message.textContent = 'Изменение изображения отменено';
   }, { signal });
 
   return {
@@ -132,7 +138,7 @@ export function mountProfileImage(container: HTMLElement, user: { id: number; ro
       file = undefined;
       previewUrl = '';
       renderImage();
-      message.textContent = selected ? 'Изображение сохранено.' : 'Изображение удалено.';
+      message.textContent = selected ? 'Изображение сохранено' : 'Изображение удалено';
       notifyProfileAvatarChange({ ...user, url: savedUrl });
       return true;
     },

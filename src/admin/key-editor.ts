@@ -32,12 +32,12 @@ const saveButton = document.querySelector<HTMLButtonElement>('#save-key')!;
 const cancelButton = document.querySelector<HTMLButtonElement>('#cancel-editor')!;
 
 const saveErrors: Record<number, string> = {
-  400: 'Сервер отклонил параметры ключа. Проверьте поля формы.',
-  401: 'Сессия истекла. Войдите в HireNoon и повторите попытку.',
-  403: 'У вас нет прав на сохранение этого ключа.',
-  404: 'Ключ больше недоступен. Обновите каталог.',
-  409: 'Ключ с таким названием уже есть в этой области.',
-  422: 'Сервер отклонил параметры ключа. Проверьте поля формы.',
+  400: 'Сервер отклонил параметры ключа. Проверьте поля формы',
+  401: 'Сессия истекла. Войдите в HireNoon и повторите попытку',
+  403: 'У вас нет прав на сохранение этого ключа',
+  404: 'Ключ больше недоступен. Обновите каталог',
+  409: 'Ключ с таким названием уже есть в этой области',
+  422: 'Сервер отклонил параметры ключа. Проверьте поля формы',
 };
 
 /** Переключает поля, которые доступны для выбранного типа ключа. */
@@ -68,7 +68,7 @@ function readUsers(text: string, previous: (number | string)[] = []): (number | 
 function readKey(original?: OnlineConfKey): OnlineConfKey {
   const name = original?.name ?? nameField.value.trim();
   const scope = original?.scope ?? scopeField.value.trim();
-  if (!name || !scope) { throw new Error('Укажите название и scope.'); }
+  if (!name || !scope) { throw new Error('Укажите название и scope'); }
 
   const fields = { name, scope, description: descriptionField.value.trim() };
   if (kindField.value === 'flag') {
@@ -79,7 +79,7 @@ function readKey(original?: OnlineConfKey): OnlineConfKey {
     const excluded = readUsers(excludedField.value, flag?.excluded_users);
     const includedIds = new Set(included.map(String));
     if (excluded.some((id) => includedIds.has(String(id)))) {
-      throw new Error('Уберите совпадающие ID из списков включения и исключения.');
+      throw new Error('Уберите совпадающие ID из списков включения и исключения');
     }
     return {
       ...draft,
@@ -93,7 +93,7 @@ function readKey(original?: OnlineConfKey): OnlineConfKey {
     return { ...fields, kind: 'config', value };
   } catch (error) {
     if (error instanceof RangeError) { throw error; }
-    throw new Error('Введите корректное значение JSON с конечными числами.', { cause: error });
+    throw new Error('Введите корректное значение JSON с конечными числами', { cause: error });
   }
 }
 
@@ -138,16 +138,16 @@ export function bindKeyEditor(
     try {
       draft = readKey(original);
       if (!original && !allowedScopes[draft.kind].includes(draft.scope)) {
-        throw new Error('Выберите существующий scope из списка.');
+        throw new Error('Выберите существующий scope из списка');
       }
       if (draft.kind === 'flag') {
         const users = [...(draft.included_users ?? []), ...(draft.excluded_users ?? [])];
         if (users.some((id) => !/^[1-9]\d*$/.test(String(id)) || !Number.isSafeInteger(Number(id)))) {
-          throw new Error('ID пользователя должен быть положительным целым числом.');
+          throw new Error('ID пользователя должен быть положительным целым числом');
         }
       }
     } catch (error) {
-      errorText.textContent = error instanceof Error ? error.message : 'Проверьте поля формы.';
+      errorText.textContent = error instanceof Error ? error.message : 'Проверьте поля формы';
       errorText.hidden = false;
       return;
     }
@@ -160,8 +160,8 @@ export function bindKeyEditor(
     } catch (error) {
       const reason = error instanceof FlagOverridesSaveError ? error.cause : error;
       const message = reason instanceof ApiError
-        ? saveErrors[reason.status] ?? 'Не удалось сохранить настройки. Повторите попытку.'
-        : 'Не удалось подтвердить сохранение. Обновите каталог перед повторной попыткой.';
+        ? saveErrors[reason.status] ?? 'Не удалось сохранить настройки. Повторите попытку'
+        : 'Не удалось подтвердить сохранение. Обновите каталог перед повторной попыткой';
       if (error instanceof FlagOverridesSaveError) {
         pending = error.pending;
         original = {
@@ -172,7 +172,7 @@ export function bindKeyEditor(
         document.querySelector('#editor-title')!.textContent = 'Редактировать ключ';
         nameField.readOnly = scopeField.readOnly = kindField.disabled = true;
         const detail = reason instanceof ApiError && reason.body === 'product user does not exist'
-          ? 'Проверьте, что указанные ID пользователей существуют.'
+          ? 'Проверьте, что указанные ID пользователей существуют'
           : message;
         errorText.textContent = `${error.message} ${detail}`;
       } else {

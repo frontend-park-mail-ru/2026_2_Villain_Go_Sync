@@ -108,15 +108,15 @@ test('Назад/Вперёд сохраняют согласованность 
 test('Назад после редиректа гостя показывает страницу входа', async ({ page }) => {
   await fixture(page, null);
   await page.goto('/profile');
-  await expect(page).toHaveURL('/login');
-  await page.locator('#page a[href="/register"]').click();
-  await expect(page).toHaveURL('/register');
+  await expect(page).toHaveURL('/login?next=%2Fprofile');
+  await page.locator('#page a[href^="/register"]').click();
+  await expect(page).toHaveURL('/register?next=%2Fprofile');
   await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL('/login');
+  await expect(page).toHaveURL('/login?next=%2Fprofile');
   await expect(page.getByRole('heading', { name: 'Войти в HireNoon' })).toBeVisible();
   await page.goForward();
-  await expect(page).toHaveURL('/register');
+  await expect(page).toHaveURL('/register?next=%2Fprofile');
   await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
 });
 
@@ -263,6 +263,26 @@ test('переключатель пароля сообщает актуальн�
   await expect(page.locator('[name=password]')).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Скрыть пароль' }).click();
   await expect(page.locator('[name=password]')).toHaveAttribute('type', 'password');
+});
+
+test('требования к паролю остаются видимыми при ошибке регистрации', async ({ page }) => {
+  const state = await fixture(page, null);
+  await page.goto('/register');
+  await page.locator('label[for=register-role-seeker]').click();
+  await page.locator('[name=email]').fill('qa@example.com');
+  const password = page.getByLabel('Пароль', { exact: true });
+  await password.fill('password123');
+  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  const requirements = page.getByText(/^8–72 символа/);
+  const error = page.getByText('Пароль не соответствует требованиям');
+  await expect(error).toBeVisible();
+  await expect(requirements).toBeVisible();
+  await expect(password).toHaveAccessibleDescription(/8–72 символа.*Пароль не соответствует требованиям/);
+  expect(state.requests.some(({ method, path }) => method === 'POST' && path.endsWith('/register'))).toBe(false);
+
+  await password.fill('Password123');
+  await expect(error).toBeHidden();
+  await expect(requirements).toBeVisible();
 });
 
 test('ошибка ушедшей регистрации не появляется на главной', async ({ page }) => {

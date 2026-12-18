@@ -1,5 +1,15 @@
 $tablet: 1024px;
 $mobile: 768px;
+$select-arrow-inset: 8px;
+
+@mixin select-arrow {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url('/images/chevron-down.svg');
+  background-position: right $select-arrow-inset center;
+  background-size: 16px;
+  background-repeat: no-repeat;
+}
 
 @mixin tablet {
   @media (max-width: $tablet) {

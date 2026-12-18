@@ -102,14 +102,14 @@ function render(): void {
         await revokePermission(grant.id);
         grants = grants.filter((entry) => entry.id !== grant.id);
         render();
-      }, 'Право отозвано.');
+      }, 'Право отозвано');
     });
     item.append(label, button);
     return item;
   }));
   if (grants.length === 0) {
     const empty = document.createElement('li');
-    empty.textContent = 'Дополнительные права ещё не назначены.';
+    empty.textContent = 'Дополнительные права ещё не назначены';
     grantList.append(empty);
   }
 }
@@ -127,7 +127,7 @@ async function perform(operation: () => Promise<void>, success = ''): Promise<vo
     await operation();
     status.textContent = success;
   } catch (error) {
-    status.textContent = advancedError(error, 'Не удалось выполнить действие. Повторите попытку.');
+    status.textContent = advancedError(error, 'Не удалось выполнить действие. Повторите попытку');
   } finally {
     busy = groupFields.disabled = grantFields.disabled = false;
   }
@@ -170,7 +170,7 @@ groupForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const memberIds = members.value.split(/[\s,]+/).filter(Boolean).map(Number);
   if (memberIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
-    status.textContent = 'Укажите положительные целые ID участников.';
+    status.textContent = 'Укажите положительные целые ID участников';
     return;
   }
   void perform(async () => {
@@ -180,7 +180,7 @@ groupForm.addEventListener('submit', (event) => {
     render();
     groupSelect.value = String(saved.id);
     selectGroup();
-  }, 'Группа сохранена.');
+  }, 'Группа сохранена');
 });
 
 removeGroup.addEventListener('click', () => {
@@ -191,7 +191,7 @@ removeGroup.addEventListener('click', () => {
     groups = groups.filter((entry) => entry.id !== id);
     grants = grants.filter((entry) => entry.group_id !== id);
     render();
-  }, 'Группа удалена.');
+  }, 'Группа удалена');
 });
 
 grantForm.addEventListener('submit', (event) => {
@@ -203,5 +203,5 @@ grantForm.addEventListener('submit', (event) => {
     const saved = await grantPermission({ ...grantee, ...resource, action: action.value as Permission });
     grants.push(saved);
     render();
-  }, 'Право выдано.');
+  }, 'Право выдано');
 });

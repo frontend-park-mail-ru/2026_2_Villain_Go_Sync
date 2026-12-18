@@ -1,9 +1,12 @@
+import { bindFavoriteButtons } from '../components/FavoriteButton';
+import { hasUnsavedNote } from '../components/FavoriteNote';
 import { conditions, workLabel } from '../components/work-options';
 import { getMyApplications, ApiError, deleteVacancy, getSeekerResumes, getVacancy, type Vacancy } from '../api';
 import { openApplicationDialog } from '../components/ApplicationDialog';
 import { setLoading } from '../components/form';
 import { confirmAction } from '../components/Modal';
 import { showToast } from '../components/toast';
+import { formatVacancyDeadline, hasVacancyDeadlinePassed } from '../components/vacancy-deadline';
 import { formatSalary } from '@hirenoon/format';
 import type { Page, PageProps } from '../router';
 import type Router from '../router';
@@ -16,14 +19,17 @@ import template from './VacancyPage.hbs';
  * для остальных — с кнопкой отклика.
  */
 export default class VacancyPage implements Page {
+  hasUnsavedChanges = hasUnsavedNote;
   #router: Router;
   #id: number;
   #abortController = new AbortController();
   #container!: HTMLElement;
+  #syncFavorites!: () => void;
   #isDeleting = false;
   #isApplying = false;
   #hasApplied = false;
   #checkingApplication = false;
+  #deadline?: string | null;
 
   /**
    * @param props Параметры страницы.
@@ -41,6 +47,7 @@ export default class VacancyPage implements Page {
    */
   render(container: HTMLElement): void {
     this.#container = container;
+    this.#syncFavorites = bindFavoriteButtons(container, this.#abortController.signal);
 
     // Контейнер общий для всех страниц, поэтому обработчик снимается в destroy через signal.
     container.addEventListener(
@@ -108,23 +115,29 @@ export default class VacancyPage implements Page {
     }
 
     this.#hasApplied = false;
+    this.#deadline = vacancy.apply_until;
+    const deadlinePassed = hasVacancyDeadlinePassed(this.#deadline);
     const user = getCurrentUser();
     const isOwner = user?.id !== null && user?.id === vacancy.employer_id;
-    this.#checkingApplication = user?.role === 'seeker' && !isOwner;
+    this.#checkingApplication = user?.role === 'seeker' && !isOwner && !deadlinePassed;
 
     this.#container.innerHTML = template({
       vacancy, conditions: conditions(vacancy), level: workLabel('experience_level', vacancy.experience_level),
+      categories: vacancy.categories?.map((name) => ({ name, href: `/?${new URLSearchParams({ category: name })}` })),
       company: vacancy.company_name,
       companyPath: Number.isSafeInteger(vacancy.employer_id) && vacancy.employer_id > 0 ? `/employers/${vacancy.employer_id}` : '',
       isOwner,
       // Гостя кнопка отклика ведёт на вход, работодателю отклик не нужен.
       isGuest: !isAuthorized(),
+      deadlinePassed,
+      deadline: formatVacancyDeadline(this.#deadline),
       loginPath: '/login?' + new URLSearchParams({ next: `/vacancies/${vacancy.id}` }),
       showActions: isOwner || user?.role !== 'employer',
       published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),
       salary: formatSalary(vacancy.salary_from, vacancy.salary_to, vacancy.currency),
       hasSalary: (vacancy.salary_from !== null && vacancy.salary_from !== undefined) || (vacancy.salary_to !== null && vacancy.salary_to !== undefined),
     });
+    this.#syncFavorites();
     this.#updateApplyButton();
     if (this.#checkingApplication) {
       try {
@@ -143,12 +156,13 @@ export default class VacancyPage implements Page {
     const button = this.#container.querySelector<HTMLButtonElement>('[data-action="apply"]');
     if (!button) { return; }
     const enabled = currentRuntimeConfig().applicationsEnabled;
-    button.disabled = this.#checkingApplication || this.#hasApplied || !enabled;
+    const deadlinePassed = hasVacancyDeadlinePassed(this.#deadline);
+    button.disabled = this.#checkingApplication || this.#hasApplied || deadlinePassed || !enabled;
     button.dataset.label = this.#checkingApplication ? 'Проверяем отклик…'
-      : this.#hasApplied ? 'Вы уже откликнулись' : 'Откликнуться';
+      : this.#hasApplied ? 'Вы уже откликнулись' : deadlinePassed ? 'Приём откликов завершён' : 'Откликнуться';
     if (button.getAttribute('aria-busy') !== 'true') { button.textContent = button.dataset.label; }
     const notice = this.#container.querySelector<HTMLElement>('[data-applications-notice]')!;
-    notice.hidden = enabled || this.#hasApplied;
+    notice.hidden = enabled || this.#hasApplied || deadlinePassed;
     notice.textContent = notice.hidden ? '' : APPLICATIONS_DISABLED;
   }
 
@@ -159,6 +173,11 @@ export default class VacancyPage implements Page {
   async #apply(target: Element): Promise<void> {
     const button = target.closest<HTMLButtonElement>('[data-action="apply"]')!;
     const userId = getCurrentUser()?.id ?? null;
+
+    if (hasVacancyDeadlinePassed(this.#deadline)) {
+      this.#updateApplyButton();
+      return;
+    }
 
     if (this.#isApplying || this.#checkingApplication || this.#hasApplied || !currentRuntimeConfig().applicationsEnabled) {
       return;
@@ -177,7 +196,7 @@ export default class VacancyPage implements Page {
 
       setLoading(button, false);
       if (this.#abortController.signal.aborted) { return; }
-      if (!currentRuntimeConfig().applicationsEnabled) { return; }
+      if (hasVacancyDeadlinePassed(this.#deadline) || !currentRuntimeConfig().applicationsEnabled) { return; }
       if (await openApplicationDialog(this.#id, resumes, this.#abortController.signal)) {
         this.#hasApplied = true;
       }
@@ -211,7 +230,7 @@ export default class VacancyPage implements Page {
 
     const isConfirmed = await confirmAction({
       title: 'Удалить вакансию?',
-      text: 'Восстановить её после удаления не получится.',
+      text: 'Восстановить её после удаления не получится',
       confirmLabel: 'Удалить',
       cancelLabel: 'Отмена',
     });

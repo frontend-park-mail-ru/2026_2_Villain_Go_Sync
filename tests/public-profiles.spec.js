@@ -14,7 +14,10 @@ const seeker = {
   education_items: [{ institution: 'Технический университет', completion_year: 2025 }],
   projects: [{ title: 'Портфолио', url: 'https://projects.example' }],
 };
-const vacancy = { id: 9, employer_id: 8, title: 'Go-разработчик', company_name: company.company_name, salary_from: 220000, currency: 'RUB' };
+const vacancy = {
+  id: 9, employer_id: 8, title: 'Go-разработчик', company_name: company.company_name,
+  salary_from: 220000, currency: 'RUB', created_at: '2026-11-30T12:00:00Z',
+};
 const resume = { id: 6, seeker_id: 7, title: 'Резюме разработчика', skills: [{ name: 'PostgreSQL' }], experience_items: seeker.experience_items };
 
 /**
@@ -82,6 +85,30 @@ test('гость открывает профиль компании из вак�
   expect(state.requests).not.toContain('/api/employer/vacancies');
 });
 
+test('работодатель видит дату публикации чужой вакансии', async ({ page }) => {
+  await mockPublicProfiles(page, 'employer');
+  await page.goto('/vacancies/9');
+  const date = page.locator('time');
+  await expect(date).toBeVisible();
+  await expect(date).toHaveAttribute('datetime', vacancy.created_at);
+});
+
+test('превью вакансий компании останавливается после двух карточек', async ({ page }) => {
+  await mockPublicProfiles(page, null);
+  const requests = [];
+  await page.route('**/api/vacancies?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const cursor = params.get('cursor');
+    requests.push({ cursor, limit: params.get('limit') });
+    if (cursor) { return route.fulfill({ status: 503 }); }
+    const items = [vacancy, { ...vacancy, id: 10, title: 'Тестировщик' }];
+    return route.fulfill({ json: { data: { items, pagination: { next_cursor: 'next' } } } });
+  });
+  await page.goto('/employers/8');
+  await expect(page.locator('[data-company-jobs] a[href^="/vacancies/"]')).toHaveText([vacancy.title, 'Тестировщик']);
+  expect(requests).toEqual([{ cursor: null, limit: '2' }]);
+});
+
 test('каталог компании проверяет владельца вакансии, если API игнорирует фильтр', async ({ page }) => {
   await mockPublicProfiles(page, null);
   await page.route('**/api/vacancies?*', (route) => {
@@ -112,6 +139,7 @@ test('работодатель открывает подробности отк�
   await page.goto('/applicants');
   await page.getByRole('button', { name: 'Быстрый просмотр' }).click();
   const preview = page.getByRole('dialog');
+  await expect(preview.getByRole('textbox', { name: 'Комментарий к этапу' })).toHaveCSS('resize', 'vertical');
   await expect(preview.getByText(/Начато рассмотрение/)).toBeVisible();
   await expect(preview.getByText('Резюме на рассмотрении')).toBeVisible();
   await preview.getByRole('button', { name: 'Закрыть' }).click();
@@ -125,7 +153,10 @@ test('работодатель открывает подробности отк�
   await expect(page.getByText(/Начато рассмотрение/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Редактировать заметку' }).click();
-  await page.getByRole('textbox', { name: 'Заметка в этом браузере' }).fill('Обсудить опыт работы с Go');
+  const note = page.getByRole('textbox', { name: 'Заметка в этом браузере' });
+  await expect(note).toHaveCSS('resize', 'vertical');
+  await expect(note).toHaveCSS('min-height', '88px');
+  await note.fill('Обсудить опыт работы с Go');
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await page.reload();
   await expect(page.getByText('Обсудить опыт работы с Go')).toBeVisible();

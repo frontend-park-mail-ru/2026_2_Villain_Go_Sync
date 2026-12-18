@@ -1,0 +1,17 @@
+{{#if vacancies}}
+  <div class="card-grid">
+    {{> "./VacanciesCards"}}
+  </div>
+{{else if hasQuery}}
+  <div class="empty-state">
+    <h2 class="empty-state__title">По вашему запросу ничего не найдено</h2>
+    <button class="button" type="button" data-reset>Сбросить поиск</button>
+  </div>
+{{else}}
+  <div class="empty-state">
+    {{> "../components/Heart"}}
+    <h2 class="empty-state__title">В избранном пока нет вакансий</h2>
+    <p class="empty-state__text">Сохраняйте вакансии сердечком в каталоге, чтобы вернуться к ним позже.</p>
+    <a class="button" href="/">Найти вакансии</a>
+  </div>
+{{/if}}

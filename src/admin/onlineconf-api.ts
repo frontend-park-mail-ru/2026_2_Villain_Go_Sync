@@ -48,7 +48,7 @@ export class FlagOverridesSaveError extends Error {
    * @param pending ID, состояние которых нужно повторно сверить при сохранении.
    */
   constructor(readonly flag: OnlineConfFlag, cause: unknown, readonly pending: string[]) {
-    super('Флаг сохранён, но персональные настройки применены не полностью.', { cause });
+    super('Флаг сохранён, но персональные настройки применены не полностью', { cause });
   }
 }
 

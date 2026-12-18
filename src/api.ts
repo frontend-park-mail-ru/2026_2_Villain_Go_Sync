@@ -1,8 +1,9 @@
 import { API_URL } from './config';
 import { normalizeAPIText } from './api-text';
-import { PUBLIC_API_CACHE } from './public-api-cache';
+import { CACHE_HEADER, isPublicCatalogPath, PUBLIC_API_CACHE, saveResponse } from './public-api-cache';
+import { clearProfileImageCache, shouldCacheOnPage } from './service-worker';
 import { parseConfigJSON } from './admin/config-json';
-import { setCurrentUser } from './session';
+import { getLogoutVersion, publishLogout, setCurrentUser } from './session';
 
 const STATUS_MESSAGES: Record<number, string> = {
   0: 'Не удалось связаться с сервером',
@@ -59,6 +60,8 @@ export interface VacancyFields extends WorkPreferences {
  * Вакансия в том виде, в котором её отдаёт бэкенд.
  */
 export interface Vacancy extends VacancyFields {
+  /** Статус избранного в каталоге и карточке текущего соискателя. */
+  is_favorite?: boolean;
   categories?: string[];
   apply_until?: string | null;
   updated_at?: string;
@@ -267,6 +270,7 @@ function refreshSession(): Promise<boolean> {
  * @param options.cache Правила браузерного кеширования запроса.
  * @param options.credentials Отправлять ли cookie с запросом.
  * @param options.parseJson Парсер JSON для источника данных.
+ * @param options.onCached Сообщает странице, что воркер вернул сохранённые данные.
  * @returns Содержимое поля `data` из ответа или `null`, если его нет.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
@@ -283,7 +287,8 @@ async function request(
     cache,
     credentials = 'include',
     parseJson,
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown } = {},
+    onCached,
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; onCached?: () => void } = {},
 ): Promise<unknown> {
   const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
@@ -311,7 +316,12 @@ async function request(
   let data: unknown;
 
   try {
-    response = await fetch(`${baseURL}${path}`, init);
+    // Воркер может получить управление между отправкой запроса и получением ответа.
+    const saveOnPage = method === 'GET' && baseURL === API_URL && shouldCacheOnPage()
+      && isPublicCatalogPath(path.split('?')[0], credentials);
+    const url = `${baseURL}${path}`;
+    response = await fetch(url, init);
+    if (saveOnPage) { void saveResponse(url, response.clone(), false).catch(() => {}); }
     data = await readBody(response, parseJson);
   } catch (error) {
     if (signal?.aborted) {
@@ -326,7 +336,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson, onCached });
     }
 
     // Продлить не получилось — сессия закончилась, страницы для вошедших больше недоступны.
@@ -338,7 +348,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson, onCached });
     }
     setCurrentUser(null);
   }
@@ -348,6 +358,7 @@ async function request(
     throw new ApiError(response.status, getField(data, 'error') ?? data);
   }
 
+  if (response.headers.get(CACHE_HEADER) === '1') { onCached?.(); }
   const payload = getField(data, 'data') ?? null;
   return normalizeText ? normalizeAPIText(payload) : payload;
 }
@@ -469,6 +480,7 @@ export async function saveProfileImage({ id, role }: { id: number; role: UserRol
 
   const collection = isCompany ? 'employers' : 'seekers';
   const url = new URL(`${API_URL}/${collection}/${id}/${field}`, window.location.origin);
+  await clearProfileImageCache(url).catch(() => {});
   const key = profileImageRevisionKey(url);
   const revision = String(Date.now());
   profileImageRevisions.set(key, revision);
@@ -523,7 +535,7 @@ export async function login({ email, password }: Credentials): Promise<void> {
  */
 export async function logout(): Promise<void> {
   await request('POST', '/logout');
-  setCurrentUser(null);
+  publishLogout();
 }
 
 /**
@@ -531,7 +543,9 @@ export async function logout(): Promise<void> {
  * @throws {ApiError} Сессии нет или сервер ответил ошибкой.
  */
 export async function fetchCurrentUser(): Promise<void> {
+  const logoutVersion = getLogoutVersion();
   const data = await request('GET', '/me');
+  if (logoutVersion !== getLogoutVersion()) { throw new ApiError(401); }
   const id = getField(data, 'id');
   const role = getField(data, 'role');
 
@@ -557,10 +571,14 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
-interface ListPage<T> {
+export interface ListPage<T> {
   items: T[];
   nextCursor: string | null;
+  total?: number;
+  legacy?: boolean;
 }
+
+type ListPageOptions = { limit: number; cursor?: string; signal?: AbortSignal };
 
 /**
  * @param data Данные страницы из API.
@@ -568,11 +586,29 @@ interface ListPage<T> {
  */
 function readListPage<T>(data: unknown): ListPage<T> {
   const items = getField(data, 'items');
-  const nextCursor = getField(getField(data, 'pagination'), 'next_cursor');
+  const pagination = getField(data, 'pagination');
+  const nextCursor = getField(pagination, 'next_cursor');
+  const total = getField(pagination, 'total');
   if (!Array.isArray(items) || (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor))) {
     throw new ApiError(500, data);
   }
-  return { items, nextCursor };
+  return { items, nextCursor, total: typeof total === 'number' && Number.isSafeInteger(total) && total >= 0 ? total : undefined };
+}
+
+/**
+ * @param path Путь списка с фильтрами.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @param options.limit Количество записей в порции.
+ * @param options.cursor Курсор предыдущей порции.
+ * @param options.signal Сигнал отмены запроса.
+ * @returns Одна порция записей или массив от сервера со старым контрактом.
+ */
+async function getListPage<T>(path: string, { limit, cursor, signal }: ListPageOptions): Promise<ListPage<T>> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) { params.set('cursor', cursor); }
+  const data = await request('GET', path + (path.includes('?') ? '&' : '?') + params, { signal });
+  if (data === null || Array.isArray(data)) { return { items: data ?? [], nextCursor: null, legacy: true }; }
+  return readListPage<T>(data);
 }
 
 /**
@@ -638,13 +674,14 @@ export async function getVacancyCategories(signal?: AbortSignal): Promise<{ id: 
  * @param options.limit Размер страницы.
  * @param options.cursor Курсор из предыдущего ответа сервера.
  * @param options.signal Сигнал отмены запроса.
+ * @param options.onCached Обработчик показа сохранённой выдачи.
  * @returns Страница каталога или список от API без курсорной пагинации.
  */
 export async function getVacanciesPage(
   filters: URLSearchParams,
-  { limit, cursor, signal }: { limit: number; cursor?: string; signal?: AbortSignal },
+  { limit, cursor, signal, onCached }: { limit: number; cursor?: string; signal?: AbortSignal; onCached?: () => void },
 ): Promise<ListPage<Vacancy> | Vacancy[]> {
-  const data = await request('GET', vacancyPagePath(filters, limit, cursor), { signal });
+  const data = await request('GET', vacancyPagePath(filters, limit, cursor), { signal, onCached });
   return data === null || Array.isArray(data) ? data ?? [] : readListPage<Vacancy>(data);
 }
 
@@ -710,6 +747,20 @@ export interface SeekerApplication extends ApplicationStatusEvent {
 }
 
 export type SeekerApplicationGroup = 'all' | 'in_progress' | 'completed';
+type SeekerApplicationFilters = { query?: string; statusGroup?: SeekerApplicationGroup };
+
+/**
+ * @param filters Поисковый запрос и группа статусов.
+ * @param filters.query Поиск по названию вакансии или компании.
+ * @param filters.statusGroup Группа статусов отклика.
+ * @returns Путь списка откликов соискателя.
+ */
+function seekerApplicationsPath({ query, statusGroup }: SeekerApplicationFilters): string {
+  const params = new URLSearchParams();
+  if (query) { params.set('query', query); }
+  if (statusGroup && statusGroup !== 'all') { params.set('status_group', statusGroup); }
+  return params.size ? `/seeker/applications?${params}` : '/seeker/applications';
+}
 
 /**
  * @param signal Сигнал отмены загрузки.
@@ -720,12 +771,18 @@ export type SeekerApplicationGroup = 'all' | 'in_progress' | 'completed';
  */
 export async function getMyApplications(
   signal?: AbortSignal,
-  { query, statusGroup }: { query?: string; statusGroup?: SeekerApplicationGroup } = {},
+  filters: SeekerApplicationFilters = {},
 ): Promise<SeekerApplication[]> {
-  const params = new URLSearchParams();
-  if (query) { params.set('query', query); }
-  if (statusGroup && statusGroup !== 'all') { params.set('status_group', statusGroup); }
-  return getList(params.size ? `/seeker/applications?${params}` : '/seeker/applications', signal);
+  return getList(seekerApplicationsPath(filters), signal);
+}
+
+/**
+ * @param filters Поисковый запрос и группа статусов.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @returns Страница откликов соискателя.
+ */
+export function getMyApplicationsPage(filters: SeekerApplicationFilters, options: ListPageOptions): Promise<ListPage<SeekerApplication>> {
+  return getListPage(seekerApplicationsPath(filters), options);
 }
 
 /**
@@ -763,6 +820,41 @@ export async function getVacancy(id: number, { signal }: { signal?: AbortSignal 
   return toVacancy(await request('GET', `/vacancies/${id}`, { signal }));
 }
 
+/** Вакансия с личной заметкой текущего соискателя. */
+export interface FavoriteVacancy extends Vacancy {
+  note: string | null;
+}
+
+/**
+ * @param signal Сигнал ухода со страницы.
+ * @returns Все страницы избранного от последних добавленных к более ранним.
+ */
+export function getFavoriteVacancies(signal: AbortSignal): Promise<FavoriteVacancy[]> {
+  return getList('/favorites/vacancies', signal);
+}
+
+/**
+ * @param id Идентификатор вакансии в избранном.
+ * @param note Текст заметки или null для удаления.
+ * @param signal Сигнал ухода со страницы.
+ */
+export async function setFavoriteNote(id: number, note: string | null, signal: AbortSignal): Promise<void> {
+  const path = `/favorites/vacancies/${id}/note`;
+  if (note === null) {
+    await request('DELETE', path, { signal });
+  } else {
+    await request('PUT', path, { body: { body: note }, signal });
+  }
+}
+
+/**
+ * @param id Идентификатор вакансии.
+ * @param saved Добавить вакансию в избранное или убрать из него.
+ */
+export async function setFavorite(id: number, saved: boolean): Promise<void> {
+  await request(saved ? 'PUT' : 'DELETE', `/favorites/vacancies/${id}`);
+}
+
 /**
  * Проверяет, что бэкенд вернул вакансию, а не что-то другое.
  * @param data Содержимое поля `data` из ответа.
@@ -786,6 +878,15 @@ function toVacancy(data: unknown): Vacancy {
  */
 export async function getEmployerVacancies({ signal }: { signal?: AbortSignal } = {}): Promise<Vacancy[]> {
   return getList('/employer/vacancies', signal);
+}
+
+/**
+ * @param filters Поиск, сортировка и фильтры вакансий.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @returns Страница вакансий текущего работодателя.
+ */
+export function getEmployerVacanciesPage(filters: URLSearchParams, options: ListPageOptions): Promise<ListPage<Vacancy>> {
+  return getListPage(filters.size ? `/employer/vacancies?${filters}` : '/employer/vacancies', options);
 }
 
 /**
@@ -984,6 +1085,25 @@ export interface Applicant {
   resume_title: string;
 }
 
+type EmployerApplicantFilters = { query?: string; vacancyId?: number; appliedFrom?: string; appliedTo?: string };
+
+/**
+ * @param filters Поиск, вакансия и даты подачи отклика.
+ * @param filters.query Поисковый запрос.
+ * @param filters.vacancyId Ограничение одной вакансией.
+ * @param filters.appliedFrom Начало периода в UTC, включительно.
+ * @param filters.appliedTo Конец периода в UTC, включительно.
+ * @returns Путь выдачи откликов работодателя.
+ */
+function employerApplicantsPath({ query, vacancyId, appliedFrom, appliedTo }: EmployerApplicantFilters): string {
+  const path = vacancyId ? `/vacancies/${vacancyId}/applicants` : '/employer/applications';
+  const params = new URLSearchParams();
+  if (query) { params.set('query', query); }
+  if (appliedFrom) { params.set('applied_from', appliedFrom); }
+  if (appliedTo) { params.set('applied_to', appliedTo); }
+  return params.size ? `${path}?${params}` : path;
+}
+
 /**
  * Загружает отклики на вакансии текущего работодателя.
  * @param options Настройки запроса.
@@ -996,16 +1116,18 @@ export interface Applicant {
  * @throws {ApiError} 403 — вакансия чужая; сервер недоступен или ответил ошибкой.
  */
 export async function getEmployerApplicants(
-  { signal, query, vacancyId, appliedFrom, appliedTo }: {
-    signal?: AbortSignal; query?: string; vacancyId?: number; appliedFrom?: string; appliedTo?: string;
-  } = {},
+  { signal, ...filters }: EmployerApplicantFilters & { signal?: AbortSignal } = {},
 ): Promise<Applicant[]> {
-  const path = vacancyId ? `/vacancies/${vacancyId}/applicants` : '/employer/applications';
-  const params = new URLSearchParams();
-  if (query) { params.set('query', query); }
-  if (appliedFrom) { params.set('applied_from', appliedFrom); }
-  if (appliedTo) { params.set('applied_to', appliedTo); }
-  return getList(params.size ? `${path}?${params}` : path, signal);
+  return getList(employerApplicantsPath(filters), signal);
+}
+
+/**
+ * @param filters Поиск, вакансия и даты подачи отклика.
+ * @param options Размер страницы, курсор и сигнал отмены.
+ * @returns Страница откликов работодателя.
+ */
+export function getEmployerApplicantsPage(filters: EmployerApplicantFilters, options: ListPageOptions): Promise<ListPage<Applicant>> {
+  return getListPage(employerApplicantsPath(filters), options);
 }
 
 /**

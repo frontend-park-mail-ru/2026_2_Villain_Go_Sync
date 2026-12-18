@@ -55,7 +55,7 @@ async function loadHistory(): Promise<void> {
     }));
     list.insertAdjacentHTML('beforeend', renderHistoryRows({ entries }));
     cursor = page.nextCursor;
-    status.textContent = list.childElementCount === 0 ? 'История пока пуста.' : `Показано записей — ${list.childElementCount}.`;
+    status.textContent = list.childElementCount === 0 ? 'История пока пуста' : `Показано записей — ${list.childElementCount}`;
     more.textContent = 'Загрузить ещё';
     more.hidden = cursor === null;
     if (buttonFocused && more.hidden) {
@@ -64,9 +64,9 @@ async function loadHistory(): Promise<void> {
   } catch (error) {
     if (!dialog.open || version !== current) { return; }
     const code = error instanceof ApiError ? error.status : undefined;
-    status.textContent = code === 401 ? 'Сессия истекла. Войдите в HireNoon.'
-      : code === 403 ? 'У вас нет доступа к истории изменений.'
-        : 'Не удалось загрузить историю изменений.';
+    status.textContent = code === 401 ? 'Сессия истекла. Войдите в HireNoon'
+      : code === 403 ? 'У вас нет доступа к истории изменений'
+        : 'Не удалось загрузить историю изменений';
     more.textContent = 'Повторить';
     more.hidden = code === 401 || code === 403;
   } finally {
