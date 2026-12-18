@@ -41,7 +41,10 @@ self.addEventListener('activate', (event) => {
 async function navigate(request: Request): Promise<Response> {
   const response = await fetch(request, { cache: 'no-cache' }).catch(() => null);
   if (response && response.status < 500) { return response; }
-  return await caches.match('/index.html', { cacheName: STATIC_CACHE }) ?? response ?? Response.error();
+  const cached = await caches.match('/index.html', { cacheName: STATIC_CACHE });
+  // Сервер перенаправляет /index.html на /. При навигации браузер отклоняет ответ с историей редиректов.
+  if (cached?.redirected) { return new Response(cached.body, cached); }
+  return cached ?? response ?? Response.error();
 }
 
 /**

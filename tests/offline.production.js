@@ -108,6 +108,19 @@ test('первый визит сохраняет каталог и картин�
   await expect(page.getByRole('link', { name: vacancy.title })).toBeVisible();
 });
 
+test('офлайн-перезагрузка работает, когда сервер перенаправляет /index.html на /', async ({ context, page }) => {
+  await context.route(api + '/**', (route) => route.abort());
+  await context.route('**/index.html', (route) => route.fulfill({ status: 301, headers: { Location: '/' } }));
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  expect(await page.evaluate(async () => (await caches.match('/index.html'))?.redirected)).toBe(true);
+
+  await context.setOffline(true);
+  const response = await page.reload();
+  expect(response.fromServiceWorker()).toBe(true);
+  await expect(page.locator('#vacancies-query')).toBeVisible();
+});
+
 test('регистрация и SVG загружаются без сети даже при первом открытии страницы регистрации', async ({ context, page }) => {
   await context.route(api + '/**', (route) => route.abort());
   await page.goto('/login');
