@@ -1,5 +1,5 @@
 import { recordText, conditions } from '../components/work-options';
-import { ApiError, deleteResume, getResume, type Resume } from '../api';
+import { ApiError, deleteResume, getResume, getResumePdf, type Resume } from '../api';
 import { authPath } from '../auth-flow';
 import { confirmAction } from '../components/Modal';
 import { showToast } from '../components/toast';
@@ -41,12 +41,15 @@ export default class ResumePage implements Page {
     container.addEventListener(
       'click',
       (event) => {
-        const action = (event.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
+        const button = (event.target as Element).closest<HTMLButtonElement>('button[data-action]');
+        const action = button?.dataset.action;
 
         if (action === 'retry') {
           this.#load();
         } else if (action === 'delete') {
           this.#confirmDelete();
+        } else if (action === 'download-pdf' && button) {
+          void this.#downloadPdf(button);
         }
       },
       { signal: this.#abortController.signal },
@@ -115,12 +118,42 @@ export default class ResumePage implements Page {
       { title: 'Языки', text: resume.languages },
     ].filter(({ text }) => text?.trim());
 
+    const isOwner = user?.role === 'seeker' && user.id === resume.seeker_id;
     this.#container.innerHTML = template({
       resume,
       sections,
       showSeekerProfile: user?.role === 'employer' && Number.isSafeInteger(resume.seeker_id) && resume.seeker_id > 0,
-      isOwner: user?.id !== null && user?.id === resume.seeker_id,
+      isOwner,
+      canDownload: isOwner || user?.role === 'employer',
     });
+  }
+
+  /**
+   * Скачивает файл, не уводя пользователя со страницы при ошибке API.
+   * @param button Кнопка скачивания.
+   */
+  async #downloadPdf(button: HTMLButtonElement): Promise<void> {
+    const { signal } = this.#abortController;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Готовим PDF…';
+    try {
+      const file = await getResumePdf(this.#id, signal);
+      if (signal.aborted) { return; }
+
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = `resume-${this.#id}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (error) {
+      if (!signal.aborted) {
+        showToast(`Не удалось скачать резюме. ${(error as Error).message}`, 'error');
+      }
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
   }
 
   /**

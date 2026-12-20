@@ -1,5 +1,6 @@
 import { saveEditor } from './editor-steps.js';
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 /**
  * Подменяет API состоянием для независимой проверки сценариев РК2.
@@ -177,13 +178,58 @@ test('сохранённый черновик доступен из новой �
   await expect(newTab.locator('[name=title]')).toHaveValue('Резюме на завтра');
 });
 
+test('владелец скачивает PDF резюме после продления сессии', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [{ id: 4, seeker_id: 5, title: 'Разработчик' }];
+  const pdf = Buffer.from('%PDF-1.4\n%\xff\xfe\n%%EOF', 'latin1');
+  const pending = Promise.withResolvers();
+  let attempts = 0;
+  await page.route('**/api/resumes/4/pdf', async (route) => {
+    expect(route.request().method()).toBe('GET');
+    if (++attempts === 1) { return route.fulfill({ status: 401, json: { error: 'expired' } }); }
+    await pending.promise;
+    await route.fulfill({ contentType: 'application/pdf', body: pdf });
+  });
+  await page.goto('/resumes/4');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Скачать PDF' }).click();
+  await expect(page.getByRole('button', { name: 'Готовим PDF…' })).toBeDisabled();
+  pending.resolve();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('resume-4.pdf');
+  expect(await readFile(await file.path())).toEqual(pdf);
+  expect(attempts).toBe(2);
+  expect(state.writes).toEqual([{ path: '/api/refresh', method: 'POST' }]);
+  await expect(page.getByRole('button', { name: 'Скачать PDF' })).toBeEnabled();
+  await expect(page).toHaveURL('/resumes/4');
+});
+
+test('работодатель видит только скачивание, а ошибки не сохраняются как PDF', async ({ page }) => {
+  const state = await mockAPI(page, 'employer');
+  state.documents = [{ id: 4, seeker_id: 7, title: 'Разработчик' }];
+  const downloads = [];
+  page.on('download', (file) => downloads.push(file));
+  await page.goto('/resumes/4');
+  await expect(page.getByRole('heading', { name: 'Разработчик' })).toBeVisible();
+  await expect(page.getByText('Редактировать резюме')).toHaveCount(0);
+  await expect(page.getByText('Удалить резюме')).toHaveCount(0);
+  const button = page.getByRole('button', { name: 'Скачать PDF' });
+  await page.route('**/api/resumes/4/pdf', (route) => route.fulfill({ status: 403, json: { error: 'forbidden' } }));
+  await button.click();
+  await expect(page.getByRole('alert')).toContainText('Недостаточно прав');
+  await page.route('**/api/resumes/4/pdf', (route) => route.fulfill({ contentType: 'application/pdf', body: '<html>' }));
+  await button.click();
+  await expect(page.getByRole('alert')).toContainText('Сервер не вернул PDF');
+  await expect(button).toBeEnabled();
+  expect(downloads).toHaveLength(0);
+});
+
 test('копия резюме восстанавливает свой черновик отдельно от нового резюме', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [{ id: 4, seeker_id: 5, title: 'Исходное резюме', description: 'О себе' }];
   await page.goto('/resumes/4');
   await expect(page.getByRole('heading', { name: 'Исходное резюме' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Дублировать' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Сохранить в PDF' })).toHaveCount(0);
   await page.goto('/resumes/new?copy=4');
   await expect(page.locator('[name=title]')).toHaveValue('Исходное резюме');
   await page.locator('[name=title]').fill('Новая версия');
