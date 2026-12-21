@@ -270,8 +270,9 @@ function refreshSession(): Promise<boolean> {
  * @param options.cache Правила браузерного кеширования запроса.
  * @param options.credentials Отправлять ли cookie с запросом.
  * @param options.parseJson Парсер JSON для источника данных.
+ * @param options.responseType Формат успешного ответа. Ошибки всегда читаются как JSON или текст.
  * @param options.onCached Сообщает странице, что воркер вернул сохранённые данные.
- * @returns Содержимое поля `data` из ответа или `null`, если его нет.
+ * @returns Файл или содержимое поля `data` из ответа.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
 async function request(
@@ -287,8 +288,9 @@ async function request(
     cache,
     credentials = 'include',
     parseJson,
+    responseType = 'json',
     onCached,
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; onCached?: () => void } = {},
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; responseType?: 'json' | 'blob'; onCached?: () => void } = {},
 ): Promise<unknown> {
   const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
@@ -322,6 +324,7 @@ async function request(
     const url = `${baseURL}${path}`;
     response = await fetch(url, init);
     if (saveOnPage) { void saveResponse(url, response.clone(), false).catch(() => {}); }
+    if (response.ok && responseType === 'blob') { return await response.blob(); }
     data = await readBody(response, parseJson);
   } catch (error) {
     if (signal?.aborted) {
@@ -336,7 +339,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson, onCached });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf, normalizeText, baseURL, cache, credentials, parseJson, responseType, onCached });
     }
 
     // Продлить не получилось — сессия закончилась, страницы для вошедших больше недоступны.
@@ -348,7 +351,7 @@ async function request(
     const refreshed = await refreshSession();
     signal?.throwIfAborted();
     if (refreshed) {
-      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson, onCached });
+      return request(method, path, { body, signal, canRefresh: false, canRetryCsrf: false, normalizeText, baseURL, cache, credentials, parseJson, responseType, onCached });
     }
     setCurrentUser(null);
   }
@@ -958,6 +961,20 @@ function toResume(data: unknown): Resume {
  */
 export async function getResume(id: number, { signal }: { signal?: AbortSignal } = {}): Promise<Resume> {
   return toResume(await request('GET', `/resumes/${id}`, { signal }));
+}
+
+/**
+ * Загружает PDF резюме без сохранения персональных данных в HTTP-кеше.
+ * @param id Идентификатор резюме.
+ * @param signal Сигнал отмены при уходе со страницы.
+ * @returns Проверенный файл резюме.
+ */
+export async function getResumePdf(id: number, signal: AbortSignal): Promise<Blob> {
+  const file = await request('GET', `/resumes/${id}/pdf`, { signal, cache: 'no-store', responseType: 'blob' });
+  if (!(file instanceof Blob) || file.type.split(';')[0] !== 'application/pdf' || await file.slice(0, 5).text() !== '%PDF-') {
+    throw new Error('Сервер не вернул PDF. Попробуйте ещё раз');
+  }
+  return file;
 }
 
 /**

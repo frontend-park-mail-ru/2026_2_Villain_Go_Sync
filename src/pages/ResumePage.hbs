@@ -60,11 +60,16 @@
           </section>
         {{/each}}
       </div>
-      {{#if isOwner}}
+      {{#if canDownload}}
         <aside class="detail__card detail__aside">
           <h2 class="detail__section-title">Действия с резюме</h2>
-          <a class="button" href="/resumes/{{resume.id}}/edit">Редактировать резюме</a>
-          <button class="button button_ghost" type="button" data-action="delete">Удалить резюме</button>
+          {{#if isOwner}}
+            <a class="button" href="/resumes/{{resume.id}}/edit">Редактировать резюме</a>
+          {{/if}}
+          <button class="button button_outline" type="button" data-action="download-pdf">Скачать PDF</button>
+          {{#if isOwner}}
+            <button class="button button_ghost" type="button" data-action="delete">Удалить резюме</button>
+          {{/if}}
         </aside>
       {{/if}}
     </div>
