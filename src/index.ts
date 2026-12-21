@@ -95,6 +95,7 @@ async function startApplication(): Promise<void> {
     .register('/applicants', { title: 'Отклики', loadPage: () => import('./pages/ApplicantsPage'), redirect: afterSession(redirectNonEmployer) })
     .register('/applicants/:id', { title: 'Отклик кандидата', loadPage: () => import('./pages/ApplicantPage'), redirect: afterSession(redirectNonEmployer) })
     .register('/favorites', { title: 'Избранное', loadPage: () => import('./pages/FavoritesPage'), redirect: afterSession(redirectNonSeeker) })
+    .register('/notifications', { title: 'Уведомления', loadPage: () => import('./pages/NotificationsPage'), redirect: afterSession(redirectGuest) })
     .register('/my/applications', { title: 'Мои отклики', loadPage: () => import('./pages/MyApplicationsPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/applications/:id', { title: 'История отклика', loadPage: () => import('./pages/MyApplicationPage'), redirect: afterSession(redirectNonSeeker) })
     .register('/my/vacancies', { title: 'Мои вакансии', loadPage: () => import('./pages/MyVacanciesPage'), redirect: afterSession(redirectNonEmployer) })
