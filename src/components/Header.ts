@@ -6,6 +6,7 @@ import { getCurrentUser, onSessionChange } from '../session';
 import template from './Header.hbs';
 import { confirmAction } from './Modal';
 import { showToast } from './toast';
+import Notifications from './Notifications';
 
 const LINKS = [{ title: 'Вакансии', href: '/' }];
 const SEEKER_LINKS = [...LINKS, { title: 'Мои резюме', href: '/resumes' }, { title: 'Избранное', href: '/favorites' }, { title: 'Мои отклики', href: '/my/applications' }];
@@ -21,6 +22,7 @@ const EMPLOYER_LINKS = [
 export default class Header {
   #container!: HTMLElement;
   #isRestoring = false;
+  #session: AbortController | null = null;
   #imageRequest: AbortController | null = null;
   #savedImageURL = '';
   #previewImageURL: string | null = null;
@@ -105,9 +107,12 @@ export default class Header {
       isGuest: !this.#isRestoring && user === null, isCompany: role === 'employer',
     });
     const avatar = this.#container.querySelector<HTMLElement>('.header__avatar');
+    this.#session?.abort();
     this.#imageRequest?.abort();
     if (!avatar) { return; }
     this.#renderAvatar(avatar, role);
+    this.#session = new AbortController();
+    new Notifications().start(this.#container, this.#session.signal);
     this.#imageRequest = new AbortController();
     void this.#loadImage(this.#imageRequest.signal);
   }

@@ -1,5 +1,6 @@
 import { changeApplicationStatus, getResume, type Applicant } from '../api';
 import { applicationHistory } from './application-status';
+import { confirmApplicationView, refreshIndicators } from './Notifications';
 import { mountCardImages } from './profile-images';
 import template from './ApplicantPreview.hbs';
 
@@ -65,6 +66,7 @@ export function openApplicantPreview(
       if (signal.aborted) { return; }
       if (applicant.status_history?.length) { applicant.status_history = [...applicant.status_history, saved]; }
       Object.assign(applicant, saved);
+      refreshIndicators();
       if (dialog.open) { dialog.close(); }
       refresh();
     } catch (error) {
@@ -72,6 +74,7 @@ export function openApplicantPreview(
     } finally { submit.disabled = false; }
   });
   dialog.showModal();
+  if (!details.actionTitle) { void confirmApplicationView(applicant.application_id, applicant.status_changed_at, signal); }
   if (details.actionTitle || !applicant.resume_id) { return; }
   getResume(applicant.resume_id, { signal: controller.signal }).then((resume) => {
     if (dialog.isConnected) {

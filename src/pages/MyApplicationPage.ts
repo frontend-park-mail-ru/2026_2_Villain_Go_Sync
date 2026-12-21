@@ -1,6 +1,7 @@
 import { getMyApplication, getVacancy, type SeekerApplication } from '../api';
 import { applicationDate, applicationHistory, rejectionReasonLabel } from '../components/application-status';
 import { workLabel } from '../components/work-options';
+import { confirmApplicationView } from '../components/Notifications';
 import type { Page, PageProps } from '../router';
 import { seekerApplicationStatus } from './my-application-view';
 import template from './MyApplicationPage.hbs';
@@ -56,6 +57,7 @@ export default class MyApplicationPage implements Page {
         return;
       }
       this.#renderApplication(application);
+      void confirmApplicationView(application.id, application.status_changed_at, signal);
       if (application.vacancy_version > 0) { void this.#loadVacancyDetails(application); }
     } catch {
       if (!signal.aborted) { this.#container.innerHTML = template({ error: true }); }

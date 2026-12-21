@@ -2,8 +2,6 @@
   <div class="owner-list__heading">
     <h1 class="owner-list__title">Уведомления</h1>
   </div>
-  <div class="empty-state">
-    <h2 class="empty-state__title">Уведомлений пока нет</h2>
-    <p class="empty-state__text">Здесь появятся новости об откликах и вакансиях</p>
-  </div>
+  <div class="notifications" aria-live="polite"></div>
+  {{> "../components/LoadMore"}}
 </section>

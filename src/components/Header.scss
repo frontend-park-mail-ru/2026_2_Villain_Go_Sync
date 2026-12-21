@@ -80,11 +80,14 @@
   :where(.header_guest) &__actions { gap: 16px; }
 
   &__bell {
-    display: grid;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 48px;
     height: 48px;
-    place-items: center;
     border-radius: var(--radius);
+
+    img { flex: none; }
 
     @include mobile { width: 40px; height: 40px; }
 
