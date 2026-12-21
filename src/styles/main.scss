@@ -2,6 +2,8 @@
 @use 'fonts';
 @use 'ui';
 @use '../components/Header';
+@use '../components/Notifications';
+@use '../pages/NotificationsPage';
 @use '../components/ApplicationDialog';
 @use '../pages/AuthPage';
 @use '../pages/VacanciesPage';

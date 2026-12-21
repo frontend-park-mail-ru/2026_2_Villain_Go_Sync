@@ -11,7 +11,9 @@
   </nav>
   <div class="header__actions"{{#if isRestoring}} aria-busy="true"{{/if}}>
     {{#if isAuthorized}}
-      <span class="header__bell" role="img" aria-label="Уведомления" title="Уведомления пока недоступны"><img src="/images/bell.svg" alt=""></span>
+      <a class="header__bell" href="/notifications" title="Уведомления">
+        <img src="/images/bell.svg" alt="Уведомления" width="24" height="24">
+      </a>
       <div class="header__profile">
         <button
           class="header__avatar{{#if isCompany}} header__avatar_company{{/if}}"
@@ -30,4 +32,5 @@
       <a class="button header__register" href="/register">Зарегистрироваться</a>
     {{/if}}
   </div>
+  {{#if isAuthorized}}<div class="live-notifications" role="status"></div>{{/if}}
 </div>

@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Notification bell / Header">
+<g id="Bell / outline">
+<path id="Vector" d="M30 20C30 18.4087 29.3679 16.8826 28.2426 15.7574C27.1174 14.6321 25.5913 14 24 14C22.4087 14 20.8826 14.6321 19.7574 15.7574C18.6321 16.8826 18 18.4087 18 20C18 27 15 27 15 29H33C33 27 30 27 30 20Z" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" stroke="#2D2324"/>
+<path id="Vector_2" d="M22 33H26" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" stroke="#2D2324"/>
+</g>
+<circle id="Unread indicator" cx="34.5" cy="12.5" r="3.75" fill="#2563C7" stroke-width="1.5" stroke="#FFFCFA"/>
+</g>
+</svg>

@@ -1,6 +1,5 @@
 @use 'mixins' as *;
 
-// Страница со своими записями — резюме или вакансиями: заголовок с кнопкой создания, поиск, список и пустое состояние.
 .owner-list {
   display: flex;
   flex-direction: column;
@@ -14,8 +13,16 @@
     gap: 32px;
   }
 
-  &_vacancies &__heading {
+  &_vacancies &__heading,
+  &_notifications &__heading {
     min-height: 48px;
+  }
+
+  &_notifications .empty-state {
+    min-height: 318px;
+    justify-content: center;
+    gap: 8px;
+    padding: var(--page-padding);
   }
 
   &_vacancies .list-filter-trigger {

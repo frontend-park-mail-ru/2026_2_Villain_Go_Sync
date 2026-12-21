@@ -272,7 +272,7 @@ function refreshSession(): Promise<boolean> {
  * @param options.parseJson Парсер JSON для источника данных.
  * @param options.responseType Формат успешного ответа. Ошибки всегда читаются как JSON или текст.
  * @param options.onCached Сообщает странице, что воркер вернул сохранённые данные.
- * @returns Файл или содержимое поля `data` из ответа.
+ * @returns Файл, заголовки или содержимое поля `data` из ответа.
  * @throws {ApiError} Сервер недоступен или ответил ошибкой; в `body` — текст из поля `error`.
  */
 async function request(
@@ -290,7 +290,7 @@ async function request(
     parseJson,
     responseType = 'json',
     onCached,
-  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; responseType?: 'json' | 'blob'; onCached?: () => void } = {},
+  }: { body?: unknown; signal?: AbortSignal; canRefresh?: boolean; canRetryCsrf?: boolean; normalizeText?: boolean; baseURL?: string; cache?: RequestCache; credentials?: RequestCredentials; parseJson?: (text: string) => unknown; responseType?: 'json' | 'blob' | 'headers'; onCached?: () => void } = {},
 ): Promise<unknown> {
   const init: RequestInit = { method, credentials, signal, cache };
   const headers = new Headers();
@@ -361,6 +361,7 @@ async function request(
     throw new ApiError(response.status, getField(data, 'error') ?? data);
   }
 
+  if (responseType === 'headers') { return response.headers; }
   if (response.headers.get(CACHE_HEADER) === '1') { onCached?.(); }
   const payload = getField(data, 'data') ?? null;
   return normalizeText ? normalizeAPIText(payload) : payload;
@@ -725,6 +726,76 @@ export async function getCachedVacancies(limit: number, signal: AbortSignal): Pr
     usedCursors.add(cursor);
   }
   return [...vacancies.values()];
+}
+
+export interface UserNotification {
+  id: number;
+  user_id: number;
+  type: string;
+  title: string;
+  text: string;
+  created_at: string;
+  read_at: string | null;
+  application_id: number | null;
+  vacancy_id: number | null;
+}
+
+export interface Indicators {
+  unread_notifications_count: number;
+  unseen_application_updates_count: number;
+  new_applications_count: number;
+}
+
+/**
+ * @param signal Сигнал смены пользователя.
+ * @returns Счётчики уведомлений и откликов для шапки.
+ */
+export async function getIndicators(signal: AbortSignal): Promise<Indicators> {
+  return await request('GET', '/me/indicators', { signal, cache: 'no-store' }) as Indicators;
+}
+
+/**
+ * @param signal Сигнал ухода со страницы.
+ * @param cursor Курсор следующей порции истории.
+ * @param limit Сколько записей запрашивать за раз.
+ * @returns Уведомления и верхняя граница прочтения текущего снимка.
+ */
+export async function getNotifications(signal: AbortSignal, cursor: string | undefined, limit: number): Promise<ListPage<UserNotification> & { readThrough: number }> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) { params.set('cursor', cursor); }
+  const data = await request('GET', '/notifications?' + params, { signal, cache: 'no-store' });
+  const readThrough = getField(data, 'read_through');
+  if (typeof readThrough !== 'number' || !Number.isSafeInteger(readThrough) || readThrough < 0) { throw new ApiError(502); }
+  return { ...readListPage<UserNotification>(data), readThrough };
+}
+
+/**
+ * @param through Последний идентификатор на момент открытия истории.
+ * @param signal Сигнал ухода со страницы.
+ * @returns Время отметки для выделения непрочитанных записей на следующих страницах.
+ */
+export async function readNotifications(through: number, signal: AbortSignal): Promise<string | null> {
+  const headers = await request('PATCH', '/notifications/read-all?through_id=' + through, { signal, responseType: 'headers' }) as Headers;
+  return headers.get('X-Read-At');
+}
+
+/**
+ * Скрывает уведомление в истории пользователя.
+ * @param id Идентификатор уведомления.
+ * @param signal Сигнал ухода со страницы.
+ */
+export async function dismissNotification(id: number, signal: AbortSignal): Promise<void> {
+  await request('PATCH', '/notifications/' + id + '/dismiss', { signal });
+}
+
+/**
+ * Подтверждает просмотр показанной версии отклика.
+ * @param id Идентификатор отклика.
+ * @param through Время последнего показанного изменения статуса.
+ * @param signal Сигнал ухода со страницы.
+ */
+export async function markApplicationSeen(id: number, through: string, signal: AbortSignal): Promise<void> {
+  await request('PATCH', '/applications/' + id + '/seen?through=' + encodeURIComponent(through), { signal });
 }
 
 /** Изменение этапа отклика. */

@@ -1,5 +1,6 @@
 import { ApiError, getEmployerApplicant, getResume, getSeeker, profileImageURL, type Applicant, type Resume, type Seeker } from '../api';
 import { openApplicantPreview } from '../components/ApplicantPreview';
+import { confirmApplicationView } from '../components/Notifications';
 import { applicationHistory, applicationStatuses } from '../components/application-status';
 import { experienceRecords, experienceSummary, seekerContacts } from '../components/career-view';
 import { getProfileInitials, mountImage } from '../components/profile-images';
@@ -99,6 +100,7 @@ export default class ApplicantPage implements Page {
       this.#resume = resume.status === 'fulfilled' && resume.value?.seeker_id === applicant.seeker_id ? resume.value : null;
       this.#note = this.#readNote();
       this.#renderApplicant();
+      void confirmApplicationView(applicant.application_id, applicant.status_changed_at, signal);
     } catch (error) {
       if (signal.aborted) { return; }
       const notFound = error instanceof ApiError && [403, 404].includes(error.status);

@@ -71,10 +71,28 @@
   &__actions {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     margin-left: auto;
 
     &[aria-busy='true'] { min-width: 48px; min-height: 48px; }
+  }
+
+  :where(.header_guest) &__actions { gap: 16px; }
+
+  &__bell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius);
+
+    img { flex: none; }
+
+    @include mobile { width: 40px; height: 40px; }
+
+    &:hover { background: var(--color-surface-hover); }
+    &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   }
 
   [data-layout='auth'] &__nav,
@@ -146,9 +164,6 @@
     }
   }
 }
-
-.header__bell { display: grid; width: 40px; height: 40px; place-items: center; }
-.header__bell img { display: block; max-width: 24px; }
 
 @include mobile {
   .header { column-gap: 12px; }

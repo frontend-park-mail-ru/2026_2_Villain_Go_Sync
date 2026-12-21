@@ -1,0 +1,39 @@
+{{#if loading}}
+  {{#each loading}}
+    <div class="notification notification_loading" aria-hidden="true">
+      <div class="notification__content">
+        <span class="skeleton"></span>
+        <span class="skeleton"></span>
+        <span class="skeleton"></span>
+      </div>
+    </div>
+  {{/each}}
+{{else if error}}
+  <div class="empty-state">
+    <h2 class="empty-state__title">Не удалось загрузить уведомления</h2>
+    <button class="button" type="button" data-retry>Повторить</button>
+  </div>
+{{else}}
+  {{#each items}}
+    <article class="notification{{#if unread}} notification_unread{{/if}}" data-id="{{id}}">
+      {{#if unread}}
+        <img src="/images/notification-unread.svg" alt="Непрочитанное">
+      {{else}}
+        <img src="/images/notification-read.svg" alt="">
+      {{/if}}
+      <div class="notification__content">
+        <h2 class="notification__title">
+          {{#if href}}<a href="{{href}}">{{title}}</a>{{else}}{{title}}{{/if}}
+        </h2>
+        <p class="notification__text">{{text}}</p>
+        <time class="notification__time" datetime="{{created_at}}">{{time}}</time>
+      </div>
+      <button class="notification-close" type="button" aria-label="Скрыть из истории" data-dismiss="{{id}}" {{#if dismissing}}disabled{{/if}}>×</button>
+    </article>
+  {{else}}
+    <div class="empty-state">
+      <h2 class="empty-state__title">Уведомлений пока нет</h2>
+      <p class="empty-state__text">Здесь появятся новости об откликах и вакансиях</p>
+    </div>
+  {{/each}}
+{{/if}}
