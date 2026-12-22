@@ -1,4 +1,5 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
+import { formatProfilePhone } from '../components/profile-phone';
 import { mountFormSteps } from '../components/form-steps';
 import { mountProfileImage, type ProfileImageEditor } from '../components/ProfileImage';
 import { getCompanyInitial, getProfileInitials, notifyProfileAvatarChange } from '../components/profile-images';
@@ -175,6 +176,12 @@ export default class ProfileFormPage implements Page {
     this.#container.innerHTML = template({ heading, profile, isCompany: this.#isCompany });
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
     mountEditorDetails(this.#form!, profile ?? {});
+    const phone = (this.#form!.elements as ProfileFormElements).phone;
+    if (phone) {
+      const formatPhone = (): void => { phone.value = formatProfilePhone(phone.value); };
+      formatPhone();
+      phone.addEventListener('blur', formatPhone);
+    }
     this.#initialValues = this.#snapshot();
     updateTextFields(this.#form!, PROFILE_FIELD_LIMITS, getProfileFieldError);
     for (const name of ['phone', 'website'] as const) {

@@ -82,7 +82,7 @@ export default class VacanciesPage implements Page {
     this.#syncFavorites = bindFavoriteButtons(this.#results, this.#abortController.signal);
     this.#moreButton.addEventListener('click', () => this.#load(true));
 
-    const searchForm = container.querySelector<HTMLFormElement>('.vacancies__search')!;
+    const searchForm = this.#input.form!;
     this.#input.addEventListener('input', () => {
       if (!this.#input.value && this.#query) {
         searchForm.requestSubmit();
@@ -107,6 +107,13 @@ export default class VacanciesPage implements Page {
 
     this.#categories.addEventListener('click', (event) => {
       const target = event.target as Element;
+      const toggle = target.closest<HTMLButtonElement>('[data-toggle-categories]');
+      if (toggle) {
+        const expanded = this.#categories.classList.toggle('vacancies__categories_expanded');
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = expanded ? 'Свернуть' : 'Показать все';
+        return;
+      }
       const category = target.closest<HTMLButtonElement>('[data-category]')?.dataset.category?.toLowerCase();
       if (category) {
         this.#selectCategory(this.#selectedCategory === category ? null : category);
@@ -417,13 +424,10 @@ export default class VacanciesPage implements Page {
       .sort((a, b) => (b.vacancy_count ?? 0) - (a.vacancy_count ?? 0) || a.name.localeCompare(b.name, 'ru'))
       .slice(0, POPULAR_CATEGORY_LIMIT);
 
-    this.#categories.querySelector('.vacancies__filters')!.innerHTML = categoryFiltersTemplate({ categories: popular });
-    const all = this.#categories.querySelector<HTMLDetailsElement>('details')!;
-    if (categories.length > popular.length) {
-      categories.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-      all.querySelector('.chips')!.innerHTML = categoryFiltersTemplate({ categories });
-      all.hidden = false;
-    }
+    const extra = categories.filter((category) => !popular.includes(category))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+      .map(({ name }) => ({ name, extra: true }));
+    this.#categories.innerHTML = categoryFiltersTemplate({ categories: [...popular, ...extra], hasExtra: extra.length > 0 });
     this.#syncCategoryButtons();
     if (this.#categoryNames.has(this.#query.toLowerCase()) && !this.#legacyVacancies) {
       void this.#load();
@@ -452,7 +456,7 @@ export default class VacanciesPage implements Page {
     }, '', url);
   }
 
-  /** Отмечает выбранную категорию в обоих списках. */
+  /** Отмечает выбранную категорию в списке. */
   #syncCategoryButtons(): void {
     for (const chip of this.#categories.querySelectorAll<HTMLButtonElement>('[data-category]')) {
       const selected = chip.dataset.category?.toLowerCase() === this.#selectedCategory;

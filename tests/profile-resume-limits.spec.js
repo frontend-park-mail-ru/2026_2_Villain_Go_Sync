@@ -39,6 +39,29 @@ async function setup(page, role = 'seeker', emptyProfile = false) {
   return state;
 }
 
+test('резюме и профиль показывают стаж, записи и теги, телефон форматируется в форме', async ({ page }) => {
+  const state = await setup(page);
+  const career = {
+    city: 'Москва', work_format: 'remote', skills: [{ name: 'Go' }],
+    experience_items: [{ company_name: 'ТехЛаб', position_title: 'Инженер', started_on: '2021-01-01', ended_on: '2023-01-01' }],
+    education_items: [{ institution: 'МГТУ', completion_year: 2020 }],
+  };
+  Object.assign(state.resume, career, { salary_from: 120000, languages: 'Русский' });
+  Object.assign(state.profile, career, { phone: '+79991234567', preferred_position: 'Инженер' });
+  await page.goto('/resumes/9');
+  await expect(page.locator('.detail__salary')).toHaveText(/от 120\s000 ₽/);
+  await expect(page.locator('.detail__skills .chip')).toHaveText('Go');
+  await expect(page.locator('.detail__aside + section')).toContainText('Город поиска: Москва');
+  await expect(page.locator('.profile__record-title')).toHaveText(['Инженер · ТехЛаб', 'МГТУ']);
+  await expect(page.getByRole('heading', { name: 'Навыки и языки' })).toBeVisible();
+  await page.goto('/profile');
+  await expect(page.locator('.profile__identity')).toContainText('Москва · 2 года опыта · Удалённо');
+  await expect(page.locator('.profile__tags .chip')).toHaveText('Go');
+  await expect(page.locator('.profile__values')).toContainText('Желаемая должность');
+  await page.goto('/profile/edit');
+  await expect(page.locator('#profile-phone')).toHaveValue('+7 999 123-45-67');
+});
+
 for (const edit of [false, true]) {
   for (const [name, limit] of [['title', 100], ['description', 10000], ['experience', 5000], ['education', 2000]]) {
     test(`лимит резюме: ${edit ? 'редактирование' : 'создание'}, ${name}`, async ({ page }) => {

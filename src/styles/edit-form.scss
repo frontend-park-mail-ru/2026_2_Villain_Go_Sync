@@ -132,6 +132,22 @@
     &__actions { position: static; }
   }
 }
+.skill-editor {
+  &__row { display: flex; gap: 8px; }
+  &__row input { min-width: 0; flex: 1; }
+  &__row button { padding-inline: 12px; }
+  &__tags:empty { display: none; }
+  &__tags .chip {
+    max-width: 100%;
+    height: auto;
+    min-height: 32px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+}
+
 .unavailable-options {
   display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0;
   legend { margin-bottom: 8px; }
@@ -163,11 +179,41 @@
 
 @include mobile { .editor__record { grid-template-columns: minmax(0, 1fr); } }
 
+.resume-import {
+  container-type: inline-size;
+  min-width: 0;
+
+  &__banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px;
+    border-radius: var(--radius);
+    background: var(--color-accent-soft);
+  }
+
+  &__copy { max-width: 615px; }
+  &__title { display: block; font-size: 16px; font-weight: 600; line-height: 23px; }
+  &__description, &__note { color: var(--color-text-muted); }
+  &__description { margin: 4px 0 0; font-size: 13px; line-height: 19px; }
+  &__note { margin: 24px 0 0; font-size: 12px; line-height: 17px; }
+  &__trigger {
+    flex: none;
+    background: var(--color-surface);
+    &:hover { background: var(--color-surface-hover); }
+  }
+
+  @container (max-width: 640px) {
+    &__banner { flex-direction: column; align-items: stretch; }
+    &__trigger { padding-inline: 12px; height: auto; min-height: 48px; white-space: normal; }
+  }
+}
+
 .resume-profile-picker {
   display: grid;
   gap: 24px;
 
-  &__trigger { justify-self: start; text-align: left; white-space: normal; height: auto; min-height: 48px; }
   &__group {
     min-inline-size: 0;
     margin: 0;

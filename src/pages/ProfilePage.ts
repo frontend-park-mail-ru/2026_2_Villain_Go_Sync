@@ -1,4 +1,7 @@
-import { recordText, workLabel } from '../components/work-options';
+import { formatProfilePhone } from '../components/profile-phone';
+import { companySections, seekerSections } from '../components/profile-sections';
+import { experienceSummary } from '../components/career-view';
+import { conditions, workLabel } from '../components/work-options';
 import jobsTemplate from './ProfileJobs.hbs';
 import { formatSalary } from '@hirenoon/format';
 import { getCompanyInitial, getProfileInitials, mountProfileAvatar } from '../components/profile-images';
@@ -90,18 +93,9 @@ export default class ProfilePage implements Page {
     const description = this.#describe(profile, isCompany);
     const employer = isCompany ? profile as Employer | null : null;
     const seeker = isCompany ? null : profile as Seeker | null;
-    const sections = isCompany ? [
-      { title: 'Направления и технологии', text: employer?.technologies?.map((v) => v.name).join(' · ') },
-      { title: 'Команда и культура', text: recordText(employer?.culture) },
-      { title: 'Условия и преимущества', text: employer?.benefits },
-    ] : [
-      { title: 'Желаемая работа', text: [seeker?.preferred_position, seeker?.preferred_cities, workLabel('work_format', seeker?.work_format)].filter(Boolean).join(' · ') },
-      { title: 'Опыт работы', text: recordText(seeker?.experience_items) },
-      { title: 'Образование и курсы', text: recordText(seeker?.education_items) },
-      { title: 'Навыки', text: seeker?.skills?.map((v) => v.name).join(' · ') },
-      { title: 'Портфолио и проекты', text: recordText(seeker?.projects) },
-    ];
-    const info = isCompany ? [employer?.industry, employer?.main_city, employer?.team_size].filter(Boolean).join(' · ') : seeker?.city;
+    const sections = employer ? companySections(employer) : seeker ? seekerSections(seeker) : [];
+    const info = isCompany ? [employer?.industry, employer?.main_city, employer?.team_size].filter(Boolean).join(' · ') :
+      [seeker?.city, experienceSummary(seeker?.experience_items), workLabel('work_format', seeker?.work_format)].filter(Boolean).join(' · ');
     const contacts = isCompany ? [{ label: 'Контактная почта', value: employer?.hiring_email }, { label: 'Адрес офиса', value: employer?.office_address }]
       : [{ label: 'Контактная почта', value: seeker?.contact_email }, { label: 'Мессенджер', value: seeker?.messenger }];
     this.#container.innerHTML = template({ heading, isCompany, sections, info, contacts, ...description });
@@ -116,7 +110,7 @@ export default class ProfilePage implements Page {
         const vacancies = await getEmployerVacancies({ signal });
         if (signal.aborted) { return; }
         jobs.innerHTML = jobsTemplate({ vacancies: vacancies.slice(0, 2).map((item) => ({
-          id: item.id, title: item.title, salary: formatSalary(item.salary_from, item.salary_to, item.currency),
+          id: item.id, title: item.title, conditions: conditions(item), salary: formatSalary(item.salary_from, item.salary_to, item.currency),
         })) });
         jobs.hidden = false;
       } catch { /* Профиль остаётся доступен и при ошибке загрузки вакансий. */ }
@@ -158,7 +152,7 @@ export default class ProfilePage implements Page {
     return {
       initials: getProfileInitials(firstName, lastName),
       name: { label: 'Имя и фамилия', value: `${firstName} ${lastName}`.trim() },
-      contact: { label: 'Телефон', value: phone },
+      contact: { label: 'Телефон', value: formatProfilePhone(phone ?? '') },
       about: { title: 'О себе', text: description },
     };
   }

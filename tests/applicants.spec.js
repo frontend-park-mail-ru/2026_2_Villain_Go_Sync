@@ -87,6 +87,38 @@ test('во время загрузки откликов заглушки соо�
   await expect(search).toHaveJSProperty('inert', false);
 });
 
+test('в списке этапы различаются цветом, а в карточках видны дата и наличие письма', async ({ page }) => {
+  const stages = [
+    ['created', 'Новый', 'rgb(37, 99, 199)'],
+    ['reviewing', 'Рассмотрение', 'rgb(36, 122, 120)'],
+    ['interview', 'Собеседование', 'rgb(169, 70, 11)'],
+    ['offer', 'Предложение', 'rgb(27, 96, 95)'],
+    ['rejected', 'Отклонён', 'rgb(180, 35, 44)'],
+  ];
+  const applicants = stages.map(([status], index) => ({
+    application_id: index + 1, vacancy_id: 1, vacancy_title: 'Разработчик', resume_title: 'Frontend',
+    first_name: 'Иван', last_name: 'Петров', status, applied_at: index === 4 ? '' : '2026-11-07T10:00:00',
+    cover_letter: index === 0 ? 'Интересует вакансия' : null,
+  }));
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const data = path === '/api/me' ? { id: 4, role: 'employer' } : path === '/api/employer/applications' ? applicants : [];
+    return route.fulfill({ json: { data } });
+  });
+  await page.goto('/applicants');
+  await page.getByRole('button', { name: 'Список', exact: true }).click();
+  for (const [, label, color] of stages) {
+    await expect(page.getByRole('table').getByText(label, { exact: true })).toHaveCSS('color', color);
+  }
+  await page.getByRole('button', { name: 'Карточки' }).click();
+  const cards = page.locator('.applicant-card');
+  await expect(cards.first().getByText('Отклик: 7 ноября')).toBeVisible();
+  await expect(cards.last()).not.toContainText('Отклик:');
+  await expect(cards.nth(1).getByText('Без сопроводительного письма')).toBeVisible();
+  await cards.first().getByText('Есть сопроводительное письмо').click();
+  await expect(cards.first().getByText('Интересует вакансия')).toBeVisible();
+});
+
 test('на телефоне отклики сгруппированы по одному этапу и меняются из карточки доски', async ({ page }) => {
   const applicant = {
     application_id: 1, vacancy_id: 1, vacancy_title: 'Разработчик', resume_title: 'Frontend',

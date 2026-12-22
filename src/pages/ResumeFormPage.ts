@@ -1,6 +1,7 @@
 import { mountEditorDetails, readEditorDetails, validateEditorDetails } from '../components/editor-details';
 import { mountFormSteps } from '../components/form-steps';
 import { mountResumeProfileImport } from '../components/resume-profile-import';
+import { mountSkillEditor } from '../components/skill-editor';
 import { updateEditorSummary } from '../components/editor-summary';
 import { experienceRecords, experienceSummary } from '../components/career-view';
 import { workLabel } from '../components/work-options';
@@ -209,6 +210,7 @@ export default class ResumeFormPage implements Page {
     this.#form = this.#container.querySelector<HTMLFormElement>('.edit-form');
     const writers = mountEditorDetails(this.#form!, resume);
     if (this.#id === null) { restoreCreationDraft(this.#draftPath, this.#form!); }
+    mountSkillEditor(this.#form!);
     this.#initialValues = JSON.stringify(this.#readFields());
     updateTextFields(this.#form!, RESUME_FIELD_LIMITS, getResumeFieldError);
     const closePicker = mountResumeProfileImport(this.#form!, writers, this.#abortController.signal);

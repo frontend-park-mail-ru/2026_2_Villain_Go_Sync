@@ -116,6 +116,7 @@ export default class VacancyPage implements Page {
 
     this.#hasApplied = false;
     this.#deadline = vacancy.apply_until;
+    const deadline = formatVacancyDeadline(this.#deadline);
     const deadlinePassed = hasVacancyDeadlinePassed(this.#deadline);
     const user = getCurrentUser();
     const isOwner = user?.id !== null && user?.id === vacancy.employer_id;
@@ -130,7 +131,8 @@ export default class VacancyPage implements Page {
       // Гостя кнопка отклика ведёт на вход, работодателю отклик не нужен.
       isGuest: !isAuthorized(),
       deadlinePassed,
-      deadline: formatVacancyDeadline(this.#deadline),
+      deadline,
+      hasConditions: Boolean(vacancy.offer || vacancy.work_hours || vacancy.office_address || deadline),
       loginPath: '/login?' + new URLSearchParams({ next: `/vacancies/${vacancy.id}` }),
       showActions: isOwner || user?.role !== 'employer',
       published: Number.isNaN(Date.parse(vacancy.created_at)) ? '' : new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' }).format(new Date(vacancy.created_at)),

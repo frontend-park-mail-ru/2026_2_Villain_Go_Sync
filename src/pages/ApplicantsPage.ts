@@ -21,6 +21,7 @@ const STAGES = [
 ];
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const cardDateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
 /**
  * Страница «Отклики»: отклики на все вакансии вошедшего работодателя.
@@ -332,6 +333,7 @@ export default class ApplicantsPage implements Page {
     const found = this.#results.items;
     const board = this.#view === 'board';
     const compactBoard = board && this.#compact.matches;
+    const format = this.#view === 'cards' ? cardDateFormat : dateFormat;
     const applicants = found.map((applicant) => {
       const date = new Date(applicant.applied_at);
 
@@ -342,12 +344,12 @@ export default class ApplicantsPage implements Page {
           .map((word) => word.trim().charAt(0).toUpperCase())
           .join(''),
         status: applicationStatuses[applicant.status] ?? { type: 'unknown', label: 'Неизвестный статус' },
-        date: Number.isNaN(date.getTime()) ? '' : dateFormat.format(date),
+        date: Number.isNaN(date.getTime()) ? '' : format.format(date),
         vacancy: applicant.vacancy_title,
         resume: applicant.resume_title,
         resumeId: applicant.resume_id,
         avatarUrl: applicant.avatar_url,
-        coverLetter: applicant.cover_letter,
+        coverLetter: applicant.cover_letter?.trim() ? applicant.cover_letter : null,
       };
     });
     const stages = [...STAGES];

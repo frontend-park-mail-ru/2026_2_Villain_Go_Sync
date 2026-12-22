@@ -6,11 +6,11 @@
       {{#if publishedLabel}}
         <fieldset class="unavailable-options">
           <legend>Статус</legend>
-          <label class="list-filters__status-option">
+          <label class="list-filters__option">
             <input class="chip__control" type="checkbox" name="status" value="published">
             <span class="chip">{{publishedLabel}}</span>
           </label>
-          <label class="list-filters__status-option">
+          <label class="list-filters__option">
             <input class="chip__control" type="checkbox" name="status" value="draft">
             <span class="chip">Черновик</span>
           </label>
@@ -19,7 +19,12 @@
       {{#each groups}}
         <fieldset class="unavailable-options" {{#if disabled}}disabled{{/if}}>
           <legend>{{title}}</legend>
-          {{#each options}}<label class="chip"><input type="checkbox" name="{{../key}}" value="{{value}}"> {{label}}</label>{{/each}}
+          {{#each options}}
+            <label class="list-filters__option">
+              <input class="chip__control" type="checkbox" name="{{../key}}" value="{{value}}">
+              <span class="chip">{{label}}</span>
+            </label>
+          {{/each}}
         </fieldset>
       {{/each}}
       {{#if salary}}

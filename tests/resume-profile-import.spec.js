@@ -30,7 +30,7 @@ test('записи профиля добавляются выборочно, б�
   await page.getByRole('button', { name: 'Добавить место работы' }).click();
   await page.getByLabel('Компания', { exact: true }).fill('Свой опыт');
   await page.getByLabel('Должность', { exact: true }).fill('Аналитик');
-  const career = page.getByRole('button', { name: 'Выбрать опыт и образование из профиля' });
+  const career = page.getByRole('button', { name: 'Выбрать записи', exact: true });
   const add = page.getByRole('button', { name: 'Добавить выбранное в резюме' });
   await career.click();
   await expect(add).toBeDisabled();
@@ -45,13 +45,18 @@ test('записи профиля добавляются выборочно, б�
   await add.click();
   await expect(page.locator('[data-record-field=company_name]')).toHaveCount(2);
   await page.locator('[data-step]').nth(2).click();
-  await page.locator('[name=skills]').fill('Go');
-  await page.getByRole('button', { name: 'Выбрать навыки и проекты из профиля' }).click();
+  await page.locator('#resume-skill').fill('Go');
+  await page.locator('#resume-skill').press('Enter');
+  await page.locator('#resume-skill').fill('SQL');
+  await page.getByRole('button', { name: '+ Навык' }).click();
+  await page.getByRole('button', { name: 'Удалить навык «SQL»' }).click();
+  await page.getByRole('button', { name: 'Выбрать навыки и проекты', exact: true }).click();
   for (const name of ['go', 'PostgreSQL', 'HireNoon']) {
     await page.getByRole('checkbox', { name, exact: true }).check();
   }
   await add.click();
   await expect(page.locator('[name=skills]')).toHaveValue('Go, PostgreSQL');
+  await expect(page.locator('.skill-editor__tags button')).toHaveText(['Go ×', 'PostgreSQL ×']);
   await page.getByRole('button', { name: 'Сохранить черновик' }).click();
   await page.reload();
   await expect(page.locator('[name=title]')).toHaveValue('Go-разработчик');

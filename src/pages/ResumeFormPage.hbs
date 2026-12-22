@@ -101,8 +101,11 @@
             </label>
           </section>
           <section class="editor__panel" tabindex="-1" data-panel data-instructions="Добавьте опыт, достижения и образование" hidden>
+            {{> "../components/ResumeProfileImport" section="career"
+              title="Использовать опыт и образование из профиля"
+              description="Выберите подходящие записи из профиля или заполните поля вручную. Исходные записи не изменятся."
+              action="Выбрать записи"}}
             <h2>Опыт работы и образование</h2>
-            <button type="button" class="button button_outline resume-profile-picker__trigger" data-profile-section="career">Выбрать опыт и образование из профиля</button>
             {{> "../components/EditorRecords" group="experience_items" label="Добавить место работы"}}
             {{> "../components/EditorRecords" group="education_items" label="Добавить образование"}}
             <div class="edit-form__row">
@@ -135,8 +138,11 @@
 
           </section>
           <section class="editor__panel" tabindex="-1" data-panel data-instructions="Выберите навыки, добавьте информацию о себе и ссылки на портфолио" hidden>
+            {{> "../components/ResumeProfileImport" section="skills"
+              title="Навыки и проекты из профиля"
+              description="Добавьте только релевантные навыки и проекты. После переноса их можно изменить для этого резюме."
+              action="Выбрать навыки и проекты"}}
             <h2>Навыки и информация о себе</h2>
-            <button type="button" class="button button_outline resume-profile-picker__trigger" data-profile-section="skills">Выбрать навыки и проекты из профиля</button>
             {{> "../components/EditorRecords" group="projects" label="Добавить проект"}}
             <div class="field">
               <label class="field__label" for="resume-description">О себе</label>
@@ -151,10 +157,16 @@
               <p class="field__message" id="resume-description-message"></p>
             </div>
 
-            <label class="field">Навыки
-              <input class="field__input" name="skills" data-extra="names" type="text" placeholder="Через запятую">
+            <div class="field skill-editor">
+              <label for="resume-skill">Навыки</label>
+              <div class="chips skill-editor__tags" aria-live="polite"></div>
+              <input name="skills" data-extra="names" type="hidden">
+              <div class="skill-editor__row">
+                <input class="field__input" id="resume-skill" type="text" placeholder="Например, Go" autocomplete="off">
+                <button class="button button_outline" type="button" data-add-skill>+ Навык</button>
+              </div>
               <span class="field__message" aria-live="polite"></span>
-            </label>
+            </div>
             <label class="field">Портфолио / GitHub
               <input class="field__input" name="portfolio_url" data-extra type="url">
               <span class="field__message" aria-live="polite"></span>

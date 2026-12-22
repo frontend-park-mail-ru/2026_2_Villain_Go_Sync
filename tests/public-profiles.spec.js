@@ -170,7 +170,9 @@ test('работодатель открывает подробности отк�
   await page.getByRole('button', { name: 'Перевести на собеседование' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Сохранить этап' }).click();
   await expect(page.getByText(/Переведён на этап собеседования/)).toBeVisible();
-  await page.getByRole('button', { name: 'Отказать кандидату' }).click();
+  const reject = page.getByRole('button', { name: 'Отказать кандидату' });
+  await expect(reject).toHaveCSS('border-top-color', 'rgb(193, 74, 59)');
+  await reject.click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Причина отказа').selectOption('skills_mismatch');
   await dialog.getByRole('button', { name: 'Сохранить этап' }).click();

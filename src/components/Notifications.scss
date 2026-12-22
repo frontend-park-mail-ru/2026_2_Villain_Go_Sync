@@ -1,19 +1,5 @@
 @use '../styles/mixins' as *;
 
-.header__link_unread {
-  position: relative;
-
-  &::after {
-    content: url('/images/applications-unread.svg');
-    position: absolute;
-    top: 2px;
-    left: calc(100% + 8px);
-    line-height: 7px;
-
-    @include mobile { left: calc(100% + 3px); }
-  }
-}
-
 .notification-close {
   position: relative;
   flex: none;

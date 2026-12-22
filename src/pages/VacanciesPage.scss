@@ -18,78 +18,38 @@
     color: var(--color-text-muted);
   }
 
-  &__search {
-    display: flex;
-    align-items: flex-end;
-    gap: 16px;
+  &__categories {
+    flex-wrap: nowrap;
 
-    @media (max-width: 480px) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 8px;
+    &_expanded { flex-wrap: wrap; }
+    &_expanded .vacancies__filters { display: contents; }
 
-      .field__input { padding-inline: 12px; }
-      .list-filter-trigger { grid-column: 1 / -1; justify-self: start; }
-    }
-  }
-
-  &__search-field {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-  }
-
-  &__suggestions {
-    position: absolute;
-    z-index: 3;
-    inset: calc(100% + 4px) 0 auto;
-    max-height: min(320px, 42vh);
-    overflow: auto;
-    margin: 0;
-    padding: 4px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    background: var(--color-surface);
-    list-style: none;
-    box-shadow: 0 8px 20px rgb(45 35 36 / 12%);
-
-    > li {
-      display: grid;
-      gap: 2px;
-      padding: 8px 12px;
-      border-radius: var(--radius-small);
-      cursor: pointer;
-      overflow-wrap: anywhere;
-    }
-
-    > li:hover, > li[aria-selected='true'] { background: var(--color-accent-soft); }
-    small { color: var(--color-text-muted); }
-  }
-
-  &__search-button {
-    flex: none;
-    --icon: url('/images/search.svg');
+    .chip_selected:hover { background: var(--color-accent); }
   }
 
   &__filters {
     flex-wrap: nowrap;
     overflow-x: auto;
 
-    &:empty { display: none; }
-
     .chip {
       flex: none;
-
-      &.chip_selected:hover { background: var(--color-accent); }
+      max-width: 100%;
+      height: auto;
+      min-height: 32px;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   }
 
-  &__all-categories {
-    margin-top: 8px;
+  &__categories:not(&__categories_expanded) &__extra-category:not(.chip_selected) { display: none; }
 
-    summary { width: fit-content; }
-    .chips { margin-top: 8px; }
-    .chip { max-width: 100%; overflow-wrap: anywhere; }
+  &__toggle-categories {
+    flex: none;
+    justify-content: center;
+    width: 144px;
+    color: var(--color-accent);
+
+    &[aria-expanded='true'] { width: 120px; }
   }
 
   &__results {
@@ -320,8 +280,7 @@
     border-radius: 3px;
   }
 
-  &__salary,
-  &__applications {
+  &__salary {
     margin: 0;
     font-size: 20px;
     font-weight: 600;
@@ -332,7 +291,8 @@
     color: var(--color-text-muted);
   }
 
-  &_owner &__salary {
+  &__applications {
+    margin: 0;
     font-size: 14px;
     font-weight: 400;
     line-height: 22px;

@@ -183,6 +183,27 @@
     white-space: nowrap;
   }
 
+  &__letter-label {
+    display: flex;
+    gap: 6px;
+    margin: 0;
+    padding-block: 4px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--color-accent);
+
+    &::-webkit-details-marker { display: none; }
+    &:not(.applicant-card__letter-label_empty):hover { text-decoration: underline; }
+
+    &_empty {
+      color: var(--color-text-muted);
+      font-weight: 400;
+    }
+  }
+
+  &__date { font-size: 12px; line-height: 17px; }
+
   &__button {
     align-self: flex-start;
     width: 176px;
@@ -238,6 +259,14 @@
   &__table td > .skeleton { max-width: 96px; }
   &__table .applicant-card__skeleton-action { width: 96px; height: 32px; }
   &__table-label { display: none; }
+  &__status {
+    &_new { color: var(--color-info); }
+    &_viewed { color: var(--color-accent); }
+    &_interview { color: var(--color-warning); }
+    &_accepted { color: var(--color-accent-hover); }
+    &_rejected { color: var(--color-danger); }
+    &_unknown { color: var(--color-text-muted); }
+  }
 
   @include mobile {
     &__table {

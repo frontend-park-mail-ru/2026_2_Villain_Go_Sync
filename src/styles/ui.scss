@@ -1,5 +1,78 @@
 @use 'mixins' as *;
 
+.list-search {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  &__filters { width: 128px; }
+
+  @media (max-width: 560px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  &__field {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+
+    .field__input {
+      padding-inline: 44px 14px;
+      text-overflow: ellipsis;
+
+      @include mobile {
+        &::placeholder { font-size: 14px; }
+        &:placeholder-shown::-webkit-search-cancel-button { display: none; }
+      }
+    }
+    .field__input:focus { padding-inline: 43px 13px; }
+  }
+
+  &__suggestions {
+    position: absolute;
+    z-index: 3;
+    inset: calc(100% + 4px) 0 auto;
+    max-height: min(320px, 42vh);
+    overflow: auto;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    list-style: none;
+    box-shadow: 0 8px 20px rgb(45 35 36 / 12%);
+
+    > li {
+      display: grid;
+      gap: 2px;
+      padding: 8px 12px;
+      border-radius: var(--radius-small);
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+
+    > li:hover, > li[aria-selected='true'] { background: var(--color-accent-soft); }
+    small { color: var(--color-text-muted); }
+  }
+
+  &__submit {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    cursor: pointer;
+
+    &:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  }
+}
+
 .list-more {
   margin-top: 16px;
   text-align: center;

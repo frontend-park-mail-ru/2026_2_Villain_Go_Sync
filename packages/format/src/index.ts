@@ -1,12 +1,7 @@
-const HOUR_MS = 60 * 60 * 1000;
-const HOURS_IN_DAY = 24;
-const MAX_RELATIVE_DAYS = 30;
-
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const publicationDateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
 
 const CURRENCY_SIGNS: Record<string, string> = { RUB: '₽', USD: '$', EUR: '€' };
-const hoursFormat = new Intl.RelativeTimeFormat('ru', { numeric: 'always' });
-const daysFormat = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' });
 
 /**
  * Форматирует вилку зарплаты.
@@ -41,9 +36,9 @@ export function formatSalary(from: number | null, to: number | null, currency = 
 }
 
 /**
- * Описывает, как давно опубликована вакансия.
+ * Сравнивает дни публикации по местному календарю пользователя.
  * @param isoDate Дата публикации в формате ISO 8601.
- * @returns Например, `Опубликовано 2 часа назад`; пустая строка, если дата некорректна.
+ * @returns «Сегодня», «Вчера», короткая дата или пустая строка для некорректной даты.
  */
 export function formatPublished(isoDate: string): string {
   const date = new Date(isoDate);
@@ -52,20 +47,16 @@ export function formatPublished(isoDate: string): string {
     return '';
   }
 
-  const hours = Math.floor((Date.now() - date.getTime()) / HOUR_MS);
-  const days = Math.floor(hours / HOURS_IN_DAY);
-
-  if (hours < 1) {
-    return 'Опубликовано только что';
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) {
+    return 'Сегодня';
   }
 
-  if (hours < HOURS_IN_DAY) {
-    return `Опубликовано ${hoursFormat.format(-hours, 'hour')}`;
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) {
+    return 'Вчера';
   }
 
-  if (days <= MAX_RELATIVE_DAYS) {
-    return `Опубликовано ${daysFormat.format(-days, 'day')}`;
-  }
-
-  return `Опубликовано ${date.toLocaleDateString('ru-RU')}`;
+  return publicationDateFormat.format(date);
 }

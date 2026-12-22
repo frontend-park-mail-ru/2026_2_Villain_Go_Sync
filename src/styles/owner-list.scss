@@ -25,16 +25,6 @@
     padding: var(--page-padding);
   }
 
-  &_vacancies .list-filter-trigger {
-    min-width: 128px;
-    margin-inline-start: 8px;
-
-    @include mobile {
-      min-width: 0;
-      margin-inline-start: 0;
-    }
-  }
-
   &__title {
     margin: 0;
     font-size: 32px;
@@ -45,25 +35,6 @@
   &__create {
     flex: none;
     --icon: url('/images/plus.svg');
-  }
-
-  &__search {
-    display: flex;
-    gap: 8px;
-
-    &[hidden] {
-      display: none;
-    }
-  }
-
-  &__search-input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  &__search-button {
-    flex: none;
-    --icon: url('/images/search.svg');
   }
 
   &__search-skeleton {
@@ -174,7 +145,7 @@
   padding: 24px;
   &__form, &__fields { display: grid; gap: 20px; }
 
-  &__status-option {
+  &__option {
     position: relative;
 
     .chip__control {
@@ -184,13 +155,20 @@
       margin: 0;
       pointer-events: auto;
       cursor: pointer;
+
+      &:disabled { cursor: default; }
+      &:disabled + .chip { opacity: .75; }
+      &:enabled:hover + .chip { border-color: var(--color-accent); }
+      &:checked + .chip {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+      }
     }
   }
 }
 
 .list-filters {
   .field, legend { font-size: 14px; }
-  .unavailable-options .chip:disabled { cursor: default; opacity: .75; }
   .edit-form__row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .field__input { min-width: 0; width: 100%; }
   @media (max-width: $mobile), (max-height: 480px) {

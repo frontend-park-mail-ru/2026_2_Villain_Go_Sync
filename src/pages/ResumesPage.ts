@@ -33,8 +33,8 @@ export default class ResumesPage implements Page {
   render(container: HTMLElement): void {
     container.innerHTML = template();
 
-    this.#search = container.querySelector<HTMLFormElement>('.owner-list__search')!;
-    this.#input = this.#search.querySelector<HTMLInputElement>('.owner-list__search-input')!;
+    this.#search = container.querySelector<HTMLFormElement>('.list-search')!;
+    this.#input = this.#search.querySelector<HTMLInputElement>('[name="query"]')!;
     this.#content = container.querySelector<HTMLElement>('.owner-list__content')!;
 
     this.#search.addEventListener('submit', (event) => {
