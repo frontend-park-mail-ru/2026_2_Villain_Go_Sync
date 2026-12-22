@@ -12,12 +12,22 @@
   </div>
   {{#if coverLetter}}
     <details class="applicant-card__letter">
-      <summary>Сопроводительное письмо</summary>
+      {{#if cards}}
+        <summary class="applicant-card__letter-label"><span aria-hidden="true">✉</span> Есть сопроводительное письмо</summary>
+      {{else}}
+        <summary>Сопроводительное письмо</summary>
+      {{/if}}
       <p>{{coverLetter}}</p>
     </details>
+  {{else if cards}}
+    <p class="applicant-card__letter-label applicant-card__letter-label_empty">Без сопроводительного письма</p>
   {{/if}}
   <footer class="applicant-card__bottom">
-    <small>{{date}}</small>
+    {{#if cards}}
+      <small class="applicant-card__date">{{#if date}}Отклик: {{date}}{{/if}}</small>
+    {{else}}
+      <small>{{date}}</small>
+    {{/if}}
     {{#if changeStage}}
       <button type="button" class="button button_ghost" data-preview="{{id}}" data-change-stage>Изменить этап</button>
     {{else}}

@@ -1,3 +1,8 @@
-{{#each categories}}
-  <button class="chip" type="button" data-category="{{name}}" aria-pressed="false">{{name}}</button>
-{{/each}}
+<div class="chips vacancies__filters" role="group" aria-label="Категории вакансий" id="vacancy-categories">
+  {{#each categories}}
+    <button class="chip{{#if extra}} vacancies__extra-category{{/if}}" type="button" data-category="{{name}}" aria-pressed="false">{{name}}</button>
+  {{/each}}
+</div>
+{{#if hasExtra}}
+  <button class="chip vacancies__toggle-categories" type="button" data-toggle-categories aria-expanded="false" aria-controls="vacancy-categories">Показать все</button>
+{{/if}}

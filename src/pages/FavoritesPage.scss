@@ -152,3 +152,12 @@
     .modal__actions .button { flex: auto; width: auto; padding-inline: 12px; }
   }
 }
+
+.favorites__search.field__input {
+  padding-left: 44px;
+  background-image: url('/images/catalog-search.svg');
+  background-repeat: no-repeat;
+  background-position: 13px center;
+
+  &:focus { padding-left: 43px; background-position-x: 12px; }
+}

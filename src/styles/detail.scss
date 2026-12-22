@@ -196,6 +196,21 @@
   &__layout { display: grid; align-items: start; grid-template-columns: minmax(0, 896fr) minmax(0, 424fr); gap: 24px; }
   &__column { display: grid; gap: 16px; min-width: 0; }
   &__layout &__card { width: 100%; max-width: none; padding: 24px; gap: 14px; }
+  &__skills {
+    padding: 0;
+    margin: 0;
+    .chip {
+      max-width: 100%;
+      height: auto;
+      min-height: 32px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      color: var(--color-accent);
+      background: var(--color-accent-soft);
+      border: 0;
+    }
+  }
   &__aside { align-items: stretch; }
   &__aside .button { white-space: normal; }
   &__text, &__subtitle { color: var(--color-text-muted); }

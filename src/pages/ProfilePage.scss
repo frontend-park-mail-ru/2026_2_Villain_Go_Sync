@@ -256,6 +256,7 @@
     }
   }
 
+  &_owner &__tags .chip,
   &_public &__tags .chip {
     min-height: 28px;
     border-color: transparent;
@@ -277,7 +278,7 @@
   &_application &__avatar { width: 68px; height: 68px; }
   &_application &__name { font-size: 32px; line-height: 40px; }
   &_application &__name a, &_application .detail__breadcrumbs a { color: inherit; }
-  &_application .button_outline { border-color: var(--color-border); }
+  &_application .button_outline:not(.button_outline_danger) { border-color: var(--color-border); }
   &_application &__card .button {
     min-height: 48px;
     height: auto;

@@ -41,8 +41,8 @@ export default class MyVacanciesPage implements Page {
   render(container: HTMLElement): void {
     container.innerHTML = template();
 
-    this.#search = container.querySelector<HTMLFormElement>('.owner-list__search')!;
-    this.#input = this.#search.querySelector<HTMLInputElement>('.owner-list__search-input')!;
+    this.#search = container.querySelector<HTMLFormElement>('.list-search')!;
+    this.#input = this.#search.querySelector<HTMLInputElement>('[name="query"]')!;
     const saved = history.state?.myVacancies;
     if (saved && saved.userId === getCurrentUser()?.id) {
       this.#query = this.#input.value = saved.query;

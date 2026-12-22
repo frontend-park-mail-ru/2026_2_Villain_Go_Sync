@@ -1,0 +1,11 @@
+{{#if text}}
+  <p class="profile__text">{{text}}</p>
+{{else if tags}}
+  <ul class="chips profile__tags">{{#each tags}}<li class="chip">{{name}}</li>{{/each}}</ul>
+{{else if records}}
+  {{> "./ProfileRecords" records=records}}
+{{else if values}}
+  {{> "./ProfileValues" values=values columns=true}}
+{{else}}
+  <p class="profile__caption">Нет данных</p>
+{{/if}}

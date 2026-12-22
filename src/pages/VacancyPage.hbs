@@ -53,9 +53,9 @@
           <p class="detail__salary">{{salary}}</p>
           {{#if conditions}}<p class="detail__subtitle">{{conditions}}</p>{{/if}}
           {{#if level}}<p class="detail__subtitle">Опыт: {{level}}</p>{{/if}}
-          {{#if published}}
-            <p class="detail__subtitle">Опубликована · <time datetime="{{vacancy.created_at}}">{{published}}</time></p>
-          {{/if}}
+          {{#unless showActions}}
+            {{#if published}}<p class="detail__subtitle">Опубликована · <time datetime="{{vacancy.created_at}}">{{published}}</time></p>{{/if}}
+          {{/unless}}
           {{#if categories}}<div class="chips">{{#each categories}}<a class="chip" href="{{href}}">{{name}}</a>{{/each}}</div>{{/if}}
         </article>
         <section class="detail__card">
@@ -64,18 +64,24 @@
         </section>
         {{#if vacancy.responsibilities}}<section class="detail__card"><h2>Обязанности</h2><p class="detail__text">{{vacancy.responsibilities}}</p></section>{{/if}}
         {{#if vacancy.requirements}}<section class="detail__card"><h2>Требования</h2><p class="detail__text">{{vacancy.requirements}}</p></section>{{/if}}
-        {{#if vacancy.offer}}<section class="detail__card"><h2>Условия</h2><p class="detail__text">{{vacancy.offer}}</p></section>{{/if}}
-        {{#if vacancy.work_hours}}<p>Рабочие часы · {{vacancy.work_hours}}</p>{{/if}}
-        {{#if vacancy.office_address}}<p>Адрес офиса · {{vacancy.office_address}}</p>{{/if}}
-        {{#if deadline}}<p>Приём откликов до <time datetime="{{vacancy.apply_until}}">{{deadline}}</time></p>{{/if}}
+        {{#if hasConditions}}
+          <section class="detail__card">
+            <h2 class="detail__section-title">Условия</h2>
+            {{#if vacancy.offer}}<p class="detail__text">{{vacancy.offer}}</p>{{/if}}
+            {{#if vacancy.work_hours}}<p class="detail__text">Рабочие часы · {{vacancy.work_hours}}</p>{{/if}}
+            {{#if vacancy.office_address}}<p class="detail__text">Адрес офиса · {{vacancy.office_address}}</p>{{/if}}
+            {{#if deadline}}<p class="detail__text">Приём откликов до <time datetime="{{vacancy.apply_until}}">{{deadline}}</time></p>{{/if}}
+          </section>
+        {{/if}}
       </div>
       {{#if showActions}}
         <aside class="detail__card detail__aside">
-          <h2 class="detail__section-title">{{#if isOwner}}Отклики и кандидаты{{else}}Отклик на вакансию{{/if}}</h2>
+          <h2 class="detail__section-title">{{#if isOwner}}Управление вакансией{{else}}Отклик на вакансию{{/if}}</h2>
+          {{#if published}}<p class="detail__subtitle">Опубликована · <time datetime="{{vacancy.created_at}}">{{published}}</time></p>{{/if}}
           {{#if isOwner}}
-            <a class="button" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
-            <a class="button button_outline" href="/applicants?vacancy={{vacancy.id}}">Посмотреть отклики</a>
-            <button class="button button_ghost" type="button" data-action="delete">Удалить вакансию</button>
+            <a class="button" href="/applicants?vacancy={{vacancy.id}}">Посмотреть отклики</a>
+            <a class="button button_outline" href="/vacancies/{{vacancy.id}}/edit">Редактировать вакансию</a>
+            <button class="button button_outline button_outline_danger" type="button" data-action="delete">Удалить вакансию</button>
           {{else}}
             {{#if deadlinePassed}}
               <p class="detail__subtitle">Приём откликов завершён</p>

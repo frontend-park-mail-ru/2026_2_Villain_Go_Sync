@@ -1,4 +1,4 @@
-<section class="profile">
+<section class="profile profile_owner">
   <header>
     <h1 class="profile__title">{{heading}}</h1>
     <p class="profile__subtitle">{{#if isCompany}}Расскажите о компании и помогите кандидатам оценить условия работы{{else}}Данные профиля можно использовать в нескольких резюме{{/if}}</p>
@@ -65,7 +65,7 @@
         {{#each sections}}
           <section class="profile__card">
             <h2 class="profile__section-title">{{title}}</h2>
-            <p class="profile__text">{{#if text}}{{text}}{{else}}Нет данных{{/if}}</p>
+            {{> "../components/ProfileSectionBody"}}
           </section>
         {{/each}}
         {{#if isCompany}}

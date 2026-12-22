@@ -52,26 +52,40 @@
         <article class="detail__card">
           <h1 class="detail__name detail__name_large">{{resume.title}}</h1>
           <p class="detail__subtitle">{{#if showSeekerProfile}}<a href="/seekers/{{resume.seeker_id}}">Профиль соискателя</a>{{else}}Профиль соискателя{{/if}}</p>
+          {{#if salary}}<p class="detail__salary">{{salary}}</p>{{/if}}
+          {{#if meta}}<p class="detail__subtitle">{{meta}}</p>{{/if}}
+          {{#if resume.skills}}
+            <ul class="chips detail__skills">{{#each resume.skills}}<li class="chip">{{name}}</li>{{/each}}</ul>
+          {{/if}}
         </article>
         {{#each sections}}
           <section class="detail__card">
             <h2 class="detail__section-title">{{title}}</h2>
-            <p class="detail__text">{{text}}</p>
+            {{#if text}}<p class="detail__text">{{text}}</p>{{/if}}
+            {{#if records}}{{> "../components/ProfileRecords" records=records}}{{/if}}
           </section>
         {{/each}}
       </div>
-      {{#if canDownload}}
-        <aside class="detail__card detail__aside">
-          <h2 class="detail__section-title">Действия с резюме</h2>
-          {{#if isOwner}}
-            <a class="button" href="/resumes/{{resume.id}}/edit">Редактировать резюме</a>
-          {{/if}}
-          <button class="button button_outline" type="button" data-action="download-pdf">Скачать PDF</button>
-          {{#if isOwner}}
-            <button class="button button_ghost" type="button" data-action="delete">Удалить резюме</button>
-          {{/if}}
-        </aside>
-      {{/if}}
+      <div class="detail__column">
+        {{#if canDownload}}
+          <aside class="detail__card detail__aside">
+            <h2 class="detail__section-title">Действия с резюме</h2>
+            {{#if isOwner}}
+              <a class="button" href="/resumes/{{resume.id}}/edit">Редактировать резюме</a>
+            {{/if}}
+            <button class="button button_outline" type="button" data-action="download-pdf">Скачать PDF</button>
+            {{#if isOwner}}
+              <button class="button button_ghost" type="button" data-action="delete">Удалить резюме</button>
+            {{/if}}
+          </aside>
+        {{/if}}
+        {{#if preferences}}
+          <section class="detail__card">
+            <h2 class="detail__section-title">Пожелания к работе</h2>
+            {{#each preferences}}<p class="detail__subtitle">{{label}}: {{value}}</p>{{/each}}
+          </section>
+        {{/if}}
+      </div>
     </div>
   </section>
 {{/if}}

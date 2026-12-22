@@ -145,6 +145,50 @@ test('назад из вакансии восстанавливает поиск
   await expect(page.locator('.vacancy-card__title')).toHaveText(['Разработчик']);
 });
 
+test('карточки различают сегодня и вчера на границе года', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  await page.clock.setFixedTime(new Date('2027-01-01T00:10:00'));
+  state.documents = [
+    { id: 1, title: 'Аналитик', created_at: '2027-01-01T00:05:00' },
+    { id: 2, title: 'Инженер', created_at: '2026-12-31T23:55:00' },
+    { id: 3, title: 'Дизайнер', created_at: '2026-12-30T23:55:00' },
+    { id: 4, title: 'Редактор', created_at: 'invalid' },
+  ];
+  await page.goto('/');
+  await expect(page.locator('.vacancy-card__date')).toHaveText(['Сегодня', 'Вчера', '30.12.2026', '']);
+});
+
+test('владелец видит дату в панели управления и условия без описания предложения', async ({ page }) => {
+  const state = await mockAPI(page, 'employer');
+  state.documents = [{
+    id: 9, employer_id: 5, title: 'Разработчик', created_at: '2026-11-12T12:00:00',
+    work_hours: '9:00–18:00', office_address: 'Москва', apply_until: '2027-01-31',
+  }];
+  await page.goto('/vacancies/9');
+  const panel = page.getByRole('complementary').filter({ hasText: 'Управление вакансией' });
+  await expect(panel.locator('time')).toHaveText('12 ноября');
+  await expect(panel.getByRole('link').first()).toHaveAttribute('href', '/applicants?vacancy=9');
+  await expect(panel.getByRole('link', { name: 'Редактировать вакансию' })).toHaveClass(/button_outline/);
+  await expect(panel.getByRole('button', { name: 'Удалить вакансию' })).toHaveClass(/button_outline_danger/);
+  const conditions = page.locator('section.detail__card').filter({ hasText: 'Условия' });
+  await expect(conditions.locator('p')).toHaveText(['Рабочие часы · 9:00–18:00', 'Адрес офиса · Москва', 'Приём откликов до 31 января 2027']);
+});
+
+test('фильтры каталога выделяют выбранный с клавиатуры формат работы', async ({ page }) => {
+  await mockAPI(page, 'seeker');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Фильтры', exact: true }).click();
+  const remote = page.getByRole('checkbox', { name: 'Удалённо' });
+  const chip = page.getByRole('dialog').getByText('Удалённо', { exact: true });
+  await expect(remote).toHaveCSS('opacity', '0');
+  const background = await chip.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await remote.press('Space');
+  await expect(remote).toBeChecked();
+  await expect(chip).not.toHaveCSS('background-color', background);
+  await remote.click();
+  await expect(chip).toHaveCSS('background-color', background);
+});
+
 test('каталог фильтрует вакансии по зарплате и сбрасывает фильтр', async ({ page }) => {
   const state = await mockAPI(page, 'seeker');
   state.documents = [
@@ -282,7 +326,8 @@ test('резюме сохраняет должность, условия и пр
   await page.locator('[name=work_format]').selectOption('remote');
   await page.locator('[name=city]').fill('Казань');
   await step.nth(2).click();
-  await page.locator('[name=skills]').fill('Go, TypeScript');
+  await page.locator('#resume-skill').fill('Go, TypeScript');
+  await page.getByRole('button', { name: '+ Навык' }).click();
   await page.getByRole('button', { name: 'Добавить проект' }).click();
   await page.locator('[data-record-field=title]').fill('Каталог');
   await page.getByRole('button', { name: 'Сохранить черновик' }).click();
@@ -494,7 +539,23 @@ test('очистка поля поиска сразу обновляет выд�
   expect(searchParams.get('category')).toBe('финансы');
 });
 
-test('на узком экране виден один ряд популярных категорий', async ({ page }) => {
+test('лупа внутри поля запускает поиск вакансий', async ({ page }) => {
+  const state = await mockAPI(page, 'seeker');
+  state.documents = [{ id: 1, title: 'Аналитик' }, { id: 2, title: 'Разработчик' }];
+  await page.goto('/');
+  const search = page.getByPlaceholder('Должность, профессия или компания');
+  const submit = page.getByRole('button', { name: 'Найти', exact: true });
+  await search.fill('Аналитик');
+  const field = await search.boundingBox();
+  const button = await submit.boundingBox();
+  expect(button.x).toBeGreaterThanOrEqual(field.x);
+  expect(button.x + button.width).toBeLessThanOrEqual(field.x + field.width);
+  await submit.click();
+  await expect(page.locator('.vacancy-card__title')).toHaveText(['Аналитик']);
+  await expect(page.getByRole('button', { name: 'Показать все' })).toHaveCount(0);
+});
+
+test('на узком экране категории раскрываются без повторов и сохраняют выбор', async ({ page }) => {
   await mockAPI(page, 'seeker');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api/vacancy-categories', (route) => route.fulfill({ json: {
@@ -504,13 +565,22 @@ test('на узком экране виден один ряд популярны
   await page.goto('/');
   const tags = page.getByRole('group', { name: 'Категории вакансий' }).getByRole('button');
   await expect(tags).toHaveText(['ИТ', 'Финансы', 'Продажи', 'Поддержка', 'Дизайн', 'Управление']);
-  const rows = await tags.evaluateAll((buttons) => new Set(buttons.map((button) => button.offsetTop)).size);
+  const toggle = page.getByRole('button', { name: 'Показать все', exact: true });
+  await expect(toggle).toBeInViewport();
+  const rows = await tags.or(toggle).evaluateAll((buttons) => new Set(buttons.map((button) => button.offsetTop)).size);
   expect(rows).toBe(1);
-  await page.getByText('Все категории', { exact: true }).click();
-  const all = page.getByRole('group', { name: 'Все категории вакансий' });
-  await expect(all.getByRole('button')).toHaveCount(8);
-  await all.getByRole('button', { name: 'Маркетинг' }).click();
-  await expect(all.getByRole('button', { name: 'Маркетинг' })).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(tags).toHaveText(['ИТ', 'Финансы', 'Продажи', 'Поддержка', 'Дизайн', 'Управление', 'Маркетинг', 'Образование']);
+  const collapse = page.getByRole('button', { name: 'Свернуть', exact: true });
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  const marketing = page.getByRole('button', { name: 'Маркетинг', exact: true });
+  await marketing.click();
+  await collapse.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(tags).toHaveCount(7);
+  await expect(marketing).toHaveAttribute('aria-pressed', 'true');
+  await marketing.click();
+  await expect(tags).toHaveCount(6);
 });
 
 test('категория из справочника сочетается с поиском и фильтром зарплаты', async ({ page }) => {
@@ -639,6 +709,8 @@ test('карточки моих вакансий показывают число
     await link.focus();
   } finally { pending.resolve(); }
   await expect(count('Аналитик')).toHaveText('2 отклика');
+  await expect(card('Аналитик').locator('.vacancy-card__salary')).toHaveCSS('font-size', '20px');
+  await expect(count('Аналитик')).toHaveCSS('font-size', '14px');
   await expect(count('Инженер')).toHaveText('1 отклик');
   await expect(count('Дизайнер')).toHaveText('0 откликов');
   await expect(link).toBeFocused();
@@ -654,6 +726,24 @@ for (const [role, resource, listPath, published] of [
   ['employer', 'vacancies', '/my/vacancies', 'Опубликована'],
   ['seeker', 'resumes', '/resumes', 'Опубликовано'],
 ]) {
+  test(`лупа внутри строки запускает поиск в личном списке — ${resource}`, async ({ page }) => {
+    const state = await mockAPI(page, role);
+    state.documents = [{ id: 1, title: 'Аналитик' }, { id: 2, title: 'Дизайнер' }];
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(listPath);
+    const input = page.getByRole('searchbox');
+    const submit = page.getByRole('button', { name: 'Найти', exact: true });
+    await expect(page.getByRole('link', { name: 'Аналитик', exact: true })).toBeVisible();
+    const field = await input.boundingBox();
+    const icon = await submit.locator('img').boundingBox();
+    expect(icon.x).toBeGreaterThan(field.x);
+    expect(icon.x + icon.width).toBeLessThan(field.x + field.width);
+    await input.fill('Дизайнер');
+    await submit.click();
+    await expect(page.getByRole('link', { name: 'Аналитик', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Дизайнер', exact: true })).toBeVisible();
+  });
+
   test(`личный список фильтруется по статусу и открывает сохранённый черновик — ${resource}`, async ({ page }) => {
     const state = await mockAPI(page, role);
     state.documents = [{

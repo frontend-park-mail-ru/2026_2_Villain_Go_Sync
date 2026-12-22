@@ -1,4 +1,6 @@
-import { recordText, conditions } from '../components/work-options';
+import { experienceRecords, experienceSummary } from '../components/career-view';
+import { educationRecords } from '../components/profile-sections';
+import { recordText, conditions, workLabel } from '../components/work-options';
 import { ApiError, deleteResume, getResume, getResumePdf, type Resume } from '../api';
 import { authPath } from '../auth-flow';
 import { confirmAction } from '../components/Modal';
@@ -108,20 +110,28 @@ export default class ResumePage implements Page {
     }
 
     const user = getCurrentUser();
+    const salary = typeof resume.salary_from === 'number' ? 'от ' + resume.salary_from.toLocaleString('ru-RU') + ' ₽' : '';
+    const preferences = [
+      { label: 'Должность', value: resume.target_position },
+      { label: 'Город поиска', value: resume.city },
+      { label: 'Формат работы', value: workLabel('work_format', resume.work_format) },
+      { label: 'Тип занятости', value: workLabel('employment_type', resume.employment_type) },
+      { label: 'График', value: workLabel('work_schedule', resume.work_schedule) },
+      { label: 'Зарплата', value: salary },
+    ].filter(({ value }) => value);
     const sections = [
       { title: 'О себе', text: resume.description },
-      { title: 'Желаемая работа', text: [resume.target_position, conditions(resume), typeof resume.salary_from === 'number' ? 'от ' + resume.salary_from.toLocaleString('ru-RU') + ' ₽' : ''].filter(Boolean).join(' · ') },
-      { title: 'Опыт работы', text: [resume.experience, recordText(resume.experience_items)].filter(Boolean).join('\n') },
-      { title: 'Образование', text: [resume.education, recordText(resume.education_items)].filter(Boolean).join('\n') },
-      { title: 'Навыки', text: resume.skills?.map((v) => v.name).join(' · ') },
+      { title: 'Опыт работы', text: resume.experience, records: experienceRecords(resume.experience_items) },
+      { title: 'Образование', text: resume.education, records: educationRecords(resume.education_items) },
+      { title: 'Навыки и языки', text: [resume.skills?.map((skill) => skill.name).join(' · '), resume.languages].filter(Boolean).join('\n') },
       { title: 'Портфолио и проекты', text: [resume.portfolio_url, recordText(resume.projects)].filter(Boolean).join('\n') },
-      { title: 'Языки', text: resume.languages },
-    ].filter(({ text }) => text?.trim());
+    ].filter(({ text, records }) => text?.trim() || records?.length);
 
     const isOwner = user?.role === 'seeker' && user.id === resume.seeker_id;
     this.#container.innerHTML = template({
       resume,
-      sections,
+      sections, salary, preferences,
+      meta: [conditions(resume), experienceSummary(resume.experience_items)].filter(Boolean).join(' · '),
       showSeekerProfile: user?.role === 'employer' && Number.isSafeInteger(resume.seeker_id) && resume.seeker_id > 0,
       isOwner,
       canDownload: isOwner || user?.role === 'employer',

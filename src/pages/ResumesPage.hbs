@@ -3,21 +3,7 @@
     <h1 class="owner-list__title">Мои резюме</h1>
   </div>
 
-  <form class="owner-list__search" role="search" novalidate>
-    <input
-      class="field__input owner-list__search-input"
-      name="query"
-      type="search"
-      placeholder="Название резюме"
-      aria-label="Поиск по названию резюме"
-    />
-    <button
-      class="button button_icon owner-list__search-button"
-      type="submit"
-      aria-label="Найти"
-    ></button>
-    <button class="button button_outline list-filter-trigger" type="button" data-filters>Фильтры</button>
-  </form>
+  {{> "../components/ListSearch" label="Поиск по названию резюме" placeholder="Название резюме"}}
 
   <div class="owner-list__content" aria-live="polite"></div>
 </section>

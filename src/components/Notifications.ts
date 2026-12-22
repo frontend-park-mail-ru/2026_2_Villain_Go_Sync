@@ -114,7 +114,6 @@ export default class Notifications {
     const link = this.#header.querySelector<HTMLAnchorElement>('a[href="/my/applications"], a[href="/applicants"]');
     if (!link) { return; }
     const count = getCurrentUser()?.role === 'employer' ? counts.new_applications_count : counts.unseen_application_updates_count;
-    link.classList.toggle('header__link_unread', count > 0);
     link.title = count ? 'Новых событий: ' + count : '';
   }
 

@@ -24,7 +24,8 @@ test('предпросмотр резюме показывает структу�
   await page.locator('[data-record-field=institution]').fill('МГТУ');
   await page.locator('[data-record-field=completion_year]').fill('2027');
   await page.locator('[data-step]').nth(2).click();
-  await page.locator('[name=skills]').fill('Go, PostgreSQL');
+  await page.locator('#resume-skill').fill('Go, PostgreSQL');
+  await page.locator('#resume-skill').press('Enter');
   await page.locator('[data-step]').nth(3).click();
   const review = page.getByRole('region', { name: 'Предпросмотр резюме' });
   await expect(review.locator('[data-summary=experience]')).toHaveText('Разработчик · ТехЛаб Другой опыт');

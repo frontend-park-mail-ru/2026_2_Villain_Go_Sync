@@ -35,17 +35,7 @@
               <h2 class="profile__section-title">{{title}}</h2>
               <p class="profile__subtitle">{{subtitle}}</p>
             </div>
-            {{#if text}}
-              <p class="profile__text">{{text}}</p>
-            {{else if tags}}
-              <ul class="chips profile__tags">{{#each tags}}<li class="chip">{{name}}</li>{{/each}}</ul>
-            {{else if records}}
-              {{> "../components/ProfileRecords" records=records}}
-            {{else if values}}
-              {{> "../components/ProfileValues" values=values columns=true}}
-            {{else}}
-              <p class="profile__caption">Нет данных</p>
-            {{/if}}
+            {{> "../components/ProfileSectionBody"}}
           </section>
         {{/each}}
         {{#if isCompany}}<section class="profile__card" data-company-jobs></section>{{/if}}

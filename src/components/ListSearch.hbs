@@ -1,0 +1,26 @@
+<form class="list-search" role="search" novalidate>
+  <div class="field list-search__field">
+    <input
+      class="field__input"
+      name="query"
+      type="search"
+      aria-label="{{label}}"
+      placeholder="{{placeholder}}"
+      {{#if suggestions}}
+        id="vacancies-query"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="vacancies-suggestions"
+        aria-expanded="false"
+        autocomplete="off"
+      {{/if}}
+    />
+    <button class="list-search__submit" type="submit" aria-label="Найти">
+      <img src="/images/catalog-search.svg" alt="" />
+    </button>
+    {{#if suggestions}}
+      <ul class="list-search__suggestions" id="vacancies-suggestions" role="listbox" aria-label="Подсказки поиска" hidden></ul>
+    {{/if}}
+  </div>
+  <button class="button button_outline list-search__filters" type="button" data-filters>Фильтры</button>
+</form>

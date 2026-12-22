@@ -9,38 +9,9 @@
     {{/if}}
   </div>
 
-  <form class="vacancies__search" novalidate>
-    <div class="field vacancies__search-field">
-      <input
-        class="field__input"
-        id="vacancies-query"
-        name="query"
-        type="search"
-        role="combobox"
-        aria-label="Поиск вакансий"
-        aria-autocomplete="list"
-        aria-controls="vacancies-suggestions"
-        aria-expanded="false"
-        autocomplete="off"
-        placeholder="Должность, компания"
-      />
-      <ul class="vacancies__suggestions" id="vacancies-suggestions" role="listbox" aria-label="Подсказки поиска" hidden></ul>
-    </div>
-    <button
-      class="button button_icon vacancies__search-button"
-      type="submit"
-      aria-label="Найти"
-    ></button>
-    <button class="button button_outline list-filter-trigger" type="button" data-filters>Фильтры</button>
-  </form>
+  {{> "../components/ListSearch" label="Поиск вакансий" placeholder="Должность, профессия или компания" suggestions=true}}
 
-  <div data-catalog-categories>
-    <div class="chips vacancies__filters" role="group" aria-label="Категории вакансий"></div>
-    <details class="vacancies__all-categories" hidden>
-      <summary class="button button_outline">Все категории</summary>
-      <div class="chips" role="group" aria-label="Все категории вакансий"></div>
-    </details>
-  </div>
+  <div class="chips vacancies__categories" data-catalog-categories></div>
 
   <p class="vacancies__subtitle" data-offline-vacancies role="status" hidden>Показаны сохранённые вакансии. Данные могут быть устаревшими.</p>
   <div class="vacancies__results" aria-live="polite"></div>
