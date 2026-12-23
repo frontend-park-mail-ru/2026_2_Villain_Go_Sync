@@ -5,7 +5,10 @@
   align-items: center;
   gap: 16px;
 
-  &__filters { width: 128px; }
+  &__filters.button {
+    width: 128px;
+    background: var(--color-surface);
+  }
 
   @media (max-width: 560px) {
     flex-direction: column;
