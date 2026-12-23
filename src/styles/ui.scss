@@ -242,6 +242,17 @@
     }
   }
 
+  &__feedback {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+
+  &__feedback &__counter {
+    margin-inline-start: auto;
+    flex-shrink: 0;
+  }
+
   &__counter,
   &__hint,
   &__message {

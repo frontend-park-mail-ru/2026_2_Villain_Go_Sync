@@ -196,19 +196,6 @@
     .empty-state__title { font-size: 23px; }
   }
 
-  &__empty-icon {
-    display: grid;
-    place-items: center;
-    width: 92px;
-    height: 92px;
-    border-radius: 50%;
-    font-size: 37px;
-    line-height: 1;
-    background: var(--color-accent-soft);
-
-    span { filter: grayscale(1); }
-  }
-
   &__empty-link {
     width: 204px;
     max-width: 100%;
